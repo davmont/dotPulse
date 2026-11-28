@@ -163,7 +163,7 @@ The [deployment security guide](https://github.com/davmont/dotPulse/blob/master/
 
 ## Set up the cron job
 
-dotPulse queues task notifications, assignment mails and reminders. A script, `queuescanner.php`, sends them. Run it from cron every few minutes, as the web server user, with your site's public address:
+dotPulse queues task notifications, assignment mails, reminders and [chat notifications](../user-guide/projects.md#chat-notifications). A script, `queuescanner.php`, sends them. Run it from cron every few minutes, as the web server user, with your site's public address:
 
 ```cron
 # /etc/cron.d/dotpulse
@@ -174,7 +174,7 @@ dotPulse queues task notifications, assignment mails and reminders. A script, `q
 - `--base-url` is required, so that the links in the mails work. Without it the script stops with exit status 2.
 - If two runs overlap, the second one is skipped.
 
-Without this job, those mails are never sent.
+Without this job, those mails and messages are never sent.
 
 ## Next
 

@@ -94,6 +94,8 @@ notice or SQL error.
   risks and the other dotProject modules, updated for PHP 8.
 
 ### Integration
+- **Slack and Discord notifications**: a project posts new and completed tasks, task logs
+  and forum messages to a channel through an incoming webhook, sent by the queue scanner.
 - **REST API** (off by default): personal access tokens with read or read-and-write
   access, acting with the user's permissions; projects, tasks, work logs and task
   progress. See the [REST API](https://www.dotpulse.org/developer/api/) reference.

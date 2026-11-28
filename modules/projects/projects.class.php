@@ -135,6 +135,8 @@ class CProject extends CDpObject
 			$this->project_name,
 			$this->project_id
 		);
+		require_once DP_BASE_DIR . '/classes/webhook.class.php';
+		CWebhook::removeForProject($this->project_id);
 		$q = new DBQuery;
 		$q->addTable('tasks');
 		$q->addQuery('task_id');

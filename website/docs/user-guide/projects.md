@@ -154,6 +154,7 @@ The core tabs are:
 | Forums | The discussion forums linked to the project. See [Files, forums and links](files-forums-links.md#forums). |
 | Files | The files attached to the project. |
 | Events | The calendar events of the project. |
+| Chat notifications | Slack and Discord messages about the project, for users who may edit it. See [Chat notifications](#chat-notifications). |
 
 Add-on modules add more tabs when they are installed. The most common are:
 
@@ -168,6 +169,29 @@ Add-on modules add more tabs when they are installed. The most common are:
 | Costs, Budget | Costs | Cost estimates and the budget. |
 | Journal | Journal | Dated notes about the project. |
 | Initiating | Initiating | The project charter. |
+
+## Chat notifications
+
+dotPulse can post a project's news to a Slack or Discord channel. Users who may edit the project find the **Chat notifications** tab on its page.
+
+1. Create an incoming webhook for the channel. In Slack, add *Incoming Webhooks* to a Slack app and copy the address, which starts with `https://hooks.slack.com/services/`. In Discord, open the channel's settings, then **Integrations > Webhooks**, and copy the address, which starts with `https://discord.com/api/webhooks/`.
+2. On the tab, enter a name and the address, choose the events, and click **add**.
+3. Click **Send test message** to check it.
+
+The events are **New task**, **Task completed**, **New task log** and **New forum message**. A message carries the project name, the event, the title, who made the change and a link. Descriptions and message texts are not sent.
+
+!!! warning
+    Everyone in the channel reads these messages, whatever their permissions in dotPulse. Treat the webhook address as a password: whoever has it can post to the channel.
+
+Nothing is sent:
+
+- while the project is private;
+- about tasks whose access is not *Public*;
+- when the user who added the webhook can no longer see the project, task or forum. Another user who may edit the project can remove the webhook and add it again.
+
+Messages go out when the [queue scanner](../getting-started/install.md#set-up-the-cron-job) runs, so the server needs that cron job. A message that fails is tried up to five times over about two and a half hours; the **Last result** column shows what happened. The server must be able to reach Slack or Discord, and the links in the messages work for people who can reach your dotPulse site.
+
+Replies in the channel are not copied into dotPulse.
 
 ## Delete a project
 

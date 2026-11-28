@@ -163,7 +163,7 @@ La [guía de seguridad del despliegue](https://github.com/davmont/dotPulse/blob/
 
 ## Configurar la tarea cron { #set-up-the-cron-job }
 
-dotPulse pone en cola los avisos de tareas, los correos de asignación y los recordatorios. Un script, `queuescanner.php`, los envía. Ejecútelo desde cron cada pocos minutos, como usuario del servidor web, con la dirección pública de su sitio:
+dotPulse pone en cola los avisos de tareas, los correos de asignación, los recordatorios y los [avisos en chat](../user-guide/projects.md#chat-notifications). Un script, `queuescanner.php`, los envía. Ejecútelo desde cron cada pocos minutos, como usuario del servidor web, con la dirección pública de su sitio:
 
 ```cron
 # /etc/cron.d/dotpulse
@@ -174,7 +174,7 @@ dotPulse pone en cola los avisos de tareas, los correos de asignación y los rec
 - `--base-url` es obligatorio, para que funcionen los enlaces de los correos. Sin él, el script se detiene con el código de salida 2.
 - Si dos ejecuciones se solapan, la segunda se omite.
 
-Sin esta tarea, esos correos no se envían nunca.
+Sin esta tarea, esos correos y avisos nunca se envían.
 
 ## Siguiente paso { #next }
 

@@ -39,6 +39,7 @@ forever) are deleted from time to time.
 | `role.saved`, `role.deleted` | Roles |
 | `config.changed` | System Admin settings saved (names of the changed settings) |
 | `module.changed` | A module installed, removed, upgraded, switched on or off, or configured |
+| `webhook.added`, `webhook.removed` | A project's chat webhooks (the address is not recorded) |
 
 ## For developers
 
