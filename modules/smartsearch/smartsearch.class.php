@@ -80,7 +80,7 @@ class smartsearch  {
 					continue;
 				}
 				$shown[$row_id] = true;
-				if (getPermission($this->table_module, 'view', $records[$key])) {
+				if ($this->canViewRecord($records[$key])) {
 					$module_count++;
 					$record_count++;
 					$ii = 0;
@@ -115,6 +115,18 @@ class smartsearch  {
 		return $outstring;
 	}
 	
+	/** Whether the user may see a found record; $id is its primary key. */
+	function canViewRecord($id) {
+		return getPermission($this->table_module, 'view', $id);
+	}
+
+	/** Limits the search query to the records the module's item rules allow. */
+	function limitToAllowed(&$q) {
+		global $AppUI;
+		$dPObj = new CDpObject($this->table, $this->table_key);
+		$dPObj->setAllowedSQL($AppUI->user_id, $q, null, null, $this->table_module);
+	}
+
 	function setKeyword($keyw) {
 		$this->keyword = $keyw;
 	}
@@ -127,7 +139,6 @@ class smartsearch  {
 		global $AppUI, $locale_char_set;
 		
 		$q = new DBQuery;
-		$dPObj = new CDpObject($this->table, $this->table_key);
 		
 		$q->addTable($this->table, $this->table_alias);
 		foreach ($this->table_joins as $join) {
@@ -143,7 +154,7 @@ class smartsearch  {
 		}
 		
 		$q->addOrder($this->table_orderby);
-		$dPObj->setAllowedSQL($AppUI->user_id, $q, null, null, $this->table_module);
+		$this->limitToAllowed($q);
 		if ($this->table_extra) {
 			$q->addWhere($this->table_extra);
 		}

@@ -4,6 +4,7 @@ if (!defined('DP_BASE_DIR')) {
 }
 
 GLOBAL $AppUI, $project_id;
+require_once $AppUI->getModuleClass('forums');
 // Forums mini-table in project view action
 $q  = new DBQuery;
 $q->addTable('forums');
@@ -24,7 +25,11 @@ $rc = $q->exec();
 	<th nowrap><?php echo $AppUI->_('Last Post');?></th>
 </tr>
 <?php
-while ($row = db_fetch_assoc($rc)) { ?>
+while ($row = db_fetch_assoc($rc)) {
+	if (!CForum::canView($row['forum_id'])) {
+		continue;
+	}
+?>
 <tr>
 	<td nowrap align=center>
 <?php

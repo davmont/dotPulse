@@ -3,6 +3,8 @@ if (!defined('DP_BASE_DIR')) {
   die('You should not access this file directly.');
 }
 
+require_once $AppUI->getModuleClass('forums');
+
 /**
 * forum_messages Class
 */
@@ -16,6 +18,14 @@ class forum_messages extends smartsearch
 	var $table_orderby = 'message_title';
 	var $search_fields = array ('message_title', 'message_body');
 	var $display_fields = array ('message_title', 'message_body');
+
+	// The module's item rules are about forums, not messages: filtered per result.
+	function limitToAllowed(&$q) {
+	}
+
+	function canViewRecord($id) {
+		return CForum::canView(CForumMessage::forumOf($id));
+	}
 
 	function cforum_messages () {
 		return new forum_messages();

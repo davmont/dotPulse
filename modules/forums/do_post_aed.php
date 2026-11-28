@@ -30,7 +30,7 @@ $may_change = !$stored || ($forum_row && ((int)$stored->message_author == (int)$
 	|| (int)$forum_row['forum_owner'] == (int)$AppUI->user_id
 	|| (int)$forum_row['forum_moderated'] == (int)$AppUI->user_id
 	|| ($forum_row['forum_project'] && getPermission('projects', 'edit', (int)$forum_row['forum_project']))));
-if (!$forum_row || !getPermission('forums', 'edit', $forum_id) || !$may_change
+if (!$forum_row || !CForum::canView($forum_id) || !getPermission('forums', 'edit', $forum_id) || !$may_change
 		|| ($del && !getPermission('forums', 'delete', $forum_id))) {
 	$AppUI->setMsg('Access denied.', UI_MSG_ERROR);
 	$AppUI->redirect('m=public&a=access_denied');

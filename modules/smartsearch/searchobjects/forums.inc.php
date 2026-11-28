@@ -3,6 +3,8 @@ if (!defined('DP_BASE_DIR')) {
   die('You should not access this file directly.');
 }
 
+require_once $AppUI->getModuleClass('forums');
+
 /**
 * forums Class
 */
@@ -16,6 +18,10 @@ class forums extends smartsearch
 	var $table_orderby = 'forum_name';
 	var $search_fields = array('forum_name', 'forum_description');
 	var $display_fields = array('forum_name', 'forum_description');
+
+	function canViewRecord($id) {
+		return CForum::canView($id);
+	}
 
 	function cforums () {
 		return new forums();

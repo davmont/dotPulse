@@ -10,11 +10,15 @@ $message_id = dPgetIntParam($_GET, "message_id");
 $post_message = dPgetIntParam($_GET, "post_message");
 $f = dpGetParam($_POST, 'f', 0);
 
+// A link to a message alone (search results): the forum is the message's.
+if (!$forum_id && $message_id) {
+	$forum_id = CForumMessage::forumOf($message_id);
+}
+
 // check permissions
-$canRead = getPermission($m, 'view', $forum_id);
 $canEdit = getPermission($m, 'edit', $forum_id);
 
-if (!$canRead || ($post_message && !$canEdit)) {
+if (!CForum::canView($forum_id) || ($post_message && !$canEdit)) {
 	$AppUI->redirect("m=public&a=access_denied");
 }
 

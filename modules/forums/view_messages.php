@@ -3,6 +3,11 @@ if (!defined('DP_BASE_DIR')) {
   die('You should not access this file directly.');
 }
 
+// Also reachable without viewer.php (a=view_messages).
+if (empty($forum_id) || !CForum::canView($forum_id)) {
+	$AppUI->redirect('m=public&a=access_denied');
+}
+
 $AppUI->savePlace();
 $sort = dPvalidateOrder(mb_strtolower(dPgetCleanParam($_REQUEST, 'sort', 'asc')), array('asc', 'desc'), 'asc');
 $viewtype = dPgetCleanParam($_REQUEST, 'viewtype', 'normal');
@@ -15,7 +20,8 @@ $q->addQuery('fm.*,	contact_first_name, contact_last_name, contact_email, user_u
 $q->addJoin('forum_visits', 'v', "visit_user = {$AppUI->user_id} AND visit_forum = $forum_id AND visit_message = fm.message_id");
 $q->addJoin('users', 'u', 'message_author = u.user_id');
 $q->addJoin('contacts', 'con', 'contact_id = user_contact');
-$q->addWhere("forum_id = message_forum AND (message_id = $message_id OR message_parent = $message_id)");
+$q->addWhere('forum_id = message_forum AND message_forum = ' . (int)$forum_id);
+$q->addWhere('(message_id = ' . (int)$message_id . ' OR message_parent = ' . (int)$message_id . ')');
 $q->addOrder("message_date $sort"); 
 
 $messages = $q->loadList();
