@@ -26,9 +26,14 @@ if ($watch) {
 		$q->clear();
 		foreach ($_POST as $k => $v) {
 			if (strpos($k, 'forum_') !== FALSE) {
+				$id = (int)substr($k, 6);
+				// Only a forum, or a topic of a forum, that the user may see.
+				if (!CForum::canView(($watch == 'topic') ? CForumMessage::forumOf($id) : $id)) {
+					continue;
+				}
 				$q->addTable('forum_watch');
 				$q->addInsert('watch_user', $AppUI->user_id);
-				$q->addInsert('watch_'.$watch, (int)substr( $k, 6 ));
+				$q->addInsert('watch_'.$watch, $id);
 				if (!$q->exec()) {
 					$AppUI->setMsg( db_error(), UI_MSG_ERROR );
 				} else {

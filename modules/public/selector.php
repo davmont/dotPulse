@@ -95,8 +95,20 @@ switch ($table) {
 		$q->addQuery('forum_id,forum_name');
 		$q->addOrder('forum_name');
 		require_once $AppUI->getModuleClass('projects');
-		selAllowed($q, new CForum(), 'forum_id');
-		selAllowed($q, new CProject(), 'forum_project');
+		if (!getPermission('forums', 'access')) {
+			$q->addWhere('1 = 0');
+		} else {
+			$q->leftJoin('projects', 'p', 'p.project_id = a.forum_project');
+			selAllowed($q, new CForum(), 'a.forum_id');
+			$projObj = new CProject();
+			$projWhere = $projObj->getAllowedSQL($AppUI->user_id, 'a.forum_project');
+			if (count($projWhere)) {
+				$q->addWhere('((' . implode(' AND ', $projWhere) . ') OR a.forum_project = 0)');
+			}
+			if (!getPermission('projects', 'access')) {
+				$q->addWhere('a.forum_project = 0');
+			}
+		}
 		break;
 	case 'projects':
 		$project_company = (int)dPgetParam($_GET, 'project_company', 0);

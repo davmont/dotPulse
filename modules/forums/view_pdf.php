@@ -7,10 +7,8 @@ $AppUI->savePlace();
 $sort = dPvalidateOrder(mb_strtolower(dPgetParam($_REQUEST, 'sort', 'asc')), array('asc', 'desc'), 'asc');
 $forum_id = dPgetIntParam($_REQUEST, 'forum_id', 0);
 $message_id = dPgetIntParam($_REQUEST, 'message_id', 0);
-$perms =& $AppUI->acl();
-
 // The permission is on the forum; the messages are limited to that forum below.
-if ( ! $perms->checkModuleItem('forums', 'view', $forum_id))
+if (!CForum::canView($forum_id))
 	$AppUI->redirect("m=public&a=access_denied");
 
 $q  = new DBQuery;

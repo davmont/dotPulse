@@ -24,6 +24,46 @@ class CForum extends CDpObject {
 		parent::__construct('forums', 'forum_id');
 	} 
 
+	/**
+	 * Whether a user may see a forum and its messages: view permission on the forum,
+	 * and the forum's project among the user's allowed projects, as in the Forums list.
+	 * Every page, search result and e-mail with forum content asks here.
+	 *
+	 * @param int $forum_id
+	 * @param int|null $user_id the logged-in user when null
+	 * @return bool
+	 */
+	static function canView($forum_id, $user_id = null) {
+		global $AppUI;
+
+		$forum_id = (int)$forum_id;
+		$user_id = (int)(($user_id === null) ? $AppUI->user_id : $user_id);
+		// An id of 0 would check the module, or the logged-in user, instead.
+		if ($forum_id <= 0 || $user_id <= 0) {
+			return false;
+		}
+		$perms =& $AppUI->acl();
+		if (!$perms->checkModule('forums', 'access', $user_id)
+				|| !$perms->checkModuleItem('forums', 'view', $forum_id, $user_id)) {
+			return false;
+		}
+
+		$q = new DBQuery;
+		$q->addTable('forums');
+		$q->addQuery('forum_project');
+		$q->addWhere('forum_id = ' . $forum_id);
+		$forum = $q->loadHash();
+		$q->clear();
+		if (!$forum) {
+			return false;
+		}
+		if (!$forum['forum_project']) {
+			return true;
+		}
+
+		return CProject::canView($forum['forum_project'], $user_id);
+	}
+
 	function bind( $hash ) {
 		if (!is_array( $hash )) {
 			return "CForum::bind failed";
@@ -130,6 +170,15 @@ class CForumMessage {
 			}
 			return NULL;
 		}
+	}
+
+	/** The id of the forum a message is stored in; 0 when there is no such message. */
+	static function forumOf($message_id) {
+		$q = new DBQuery();
+		$q->addTable('forum_messages');
+		$q->addQuery('message_forum');
+		$q->addWhere('message_id = ' . (int)$message_id);
+		return (int)$q->loadResult();
 	}
 
 	/** Loads a stored message by id; false when there is none. */
@@ -299,7 +348,9 @@ class CForumMessage {
 		$mail->From( $AppUI->_('forumEmailFrom', UI_OUTPUT_RAW) );
 
 		while ($row = db_fetch_assoc( $res )) {
-			if ($mail->ValidEmail( $row['contact_email'] )) {
+			// A watch outlives the permission it was made with: check at send time.
+			if (CForum::canView($this->message_forum, $row['user_id'])
+					&& $mail->ValidEmail( $row['contact_email'] )) {
 				$mail->To( $row['contact_email'], true );
 				$mail->Send();
 			}

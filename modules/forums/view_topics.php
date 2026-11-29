@@ -3,6 +3,11 @@ if (!defined('DP_BASE_DIR')) {
 	die('You should not access this file directly.');
 }
 
+// Also reachable without viewer.php (a=view_topics).
+if (empty($forum_id) || !CForum::canView($forum_id)) {
+	$AppUI->redirect('m=public&a=access_denied');
+}
+
 $AppUI->savePlace();
 $valid_ordering = array('watch_user', 'message_title', 'user_username', 'replies', 'latest_reply');
 

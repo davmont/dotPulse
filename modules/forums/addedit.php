@@ -18,6 +18,11 @@ if (!$canEdit || !$canAuthor) {
 require_once($AppUI->getModuleClass('projects'));
 
 $forum_id = intval(dPgetParam($_GET, 'forum_id', 0));
+// An existing forum must also be one the user may see.
+require_once($AppUI->getModuleClass('forums'));
+if ($forum_id && !CForum::canView($forum_id)) {
+	$AppUI->redirect("m=public&a=access_denied");
+}
 
 //Pull forum information
 $q = new DBQuery;
