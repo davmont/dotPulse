@@ -19,6 +19,7 @@ class CWebhook
 	const TITLE_MAX = 200;
 	/** Seconds to wait before the 2nd, 3rd, ... attempt; after the last one, give up. */
 	const RETRY_DELAYS = array(60, 300, 1800, 7200);
+	static $suspended = false;
 
 	/** Event keys and their labels. */
 	static function events()
@@ -37,7 +38,7 @@ class CWebhook
 	 */
 	static function serviceOf($url)
 	{
-		if (!is_string($url)) {
+		if (!is_string($url) || strlen($url) > 500) {
 			return false;
 		}
 		if (preg_match('#^https://hooks\.slack\.com/services/[A-Za-z0-9_-]+/[A-Za-z0-9_-]+/[A-Za-z0-9_-]+\z#', $url)) {
@@ -69,18 +70,7 @@ class CWebhook
 	{
 		global $AppUI;
 		require_once $AppUI->getModuleClass('projects');
-		$perms =& $AppUI->acl();
-		if ((int)$project_id <= 0 || (int)$user_id <= 0
-				|| !$perms->checkModule('projects', 'access', (int)$user_id)) {
-			return false;
-		}
-		$q = new DBQuery;
-		$q->addTable('projects');
-		$q->addQuery('COUNT(*)');
-		$q->addWhere('project_id = ' . (int)$project_id);
-		$project = new CProject();
-		$project->setAllowedSQL((int)$user_id, $q);
-		return (bool)$q->loadResult();
+		return CProject::canView($project_id, $user_id);
 	}
 
 	static function listFor($project_id)
@@ -159,31 +149,76 @@ class CWebhook
 	{
 		global $AppUI;
 		try {
-			if ((int)$project_id <= 0) {
+			$project_id = (int)$project_id;
+			if (self::$suspended || $project_id <= 0) {
 				return;
 			}
-			$queue = null;
+			$hooks = array();
 			foreach (self::listFor($project_id) as $hook) {
-				if (!in_array($event, explode(',', $hook['hook_events']), true)) {
-					continue;
+				if (in_array($event, explode(',', $hook['hook_events']), true)) {
+					$hooks[] = $hook;
 				}
-				if (!$queue) {
-					require_once DP_BASE_DIR . '/classes/event_queue.class.php';
-					$queue = new EventQueue;
+			}
+			if (!$hooks) {
+				return;
+			}
+			$q = new DBQuery;
+			$q->addTable('projects');
+			$q->addQuery('project_private');
+			$q->addWhere('project_id = ' . $project_id);
+			$private = $q->loadResult();
+			if ($private === false || (int)$private !== 0) {
+				return;
+			}
+			if ($event !== 'forum_post') {
+				$q = new DBQuery;
+				if ($event === 'task_log') {
+					$q->addTable('task_log', 'l');
+					$q->innerJoin('tasks', 't', 't.task_id = l.task_log_task');
+					$q->addQuery('t.task_access');
+					$q->addWhere('l.task_log_id = ' . (int)$object_id);
+				} else {
+					$q->addTable('tasks');
+					$q->addQuery('task_access');
+					$q->addWhere('task_id = ' . (int)$object_id);
 				}
-				// The words are chosen now, in the language of whoever made the change:
-				// the command-line sender has no user language.
-				$args = array(
-					'object' => (int)$object_id,
-					'attempt' => 1,
-					'label' => $AppUI->_(self::events()[$event], UI_OUTPUT_RAW),
-					'actor' => trim($AppUI->user_first_name . ' ' . $AppUI->user_last_name),
-				);
+				$access = $q->loadResult();
+				if ($access === null || $access === false || (int)$access !== 0) {
+					return;
+				}
+			}
+			require_once DP_BASE_DIR . '/classes/event_queue.class.php';
+			$queue = new EventQueue;
+			// The words are chosen now, in the language of whoever made the change:
+			// the command-line sender has no user language.
+			$args = array(
+				'object' => (int)$object_id,
+				'attempt' => 1,
+				'label' => $AppUI->_(self::events()[$event], UI_OUTPUT_RAW),
+				'actor' => trim($AppUI->user_first_name . ' ' . $AppUI->user_last_name),
+			);
+			foreach ($hooks as $hook) {
 				$queue->add(array('CWebhook', 'deliver'), $args, 'webhook', true, (int)$hook['hook_id'], $event);
 			}
 		} catch (Throwable $e) {
 			error_log('dotPulse webhooks: ' . $e->getMessage());
 		}
+	}
+
+	/** Seconds to wait before retrying a failed send, or null to give up. */
+	static function retryDelay($status, $attempt, $retry_after = 0)
+	{
+		$status = (int)$status;
+		$attempt = max(1, (int)$attempt);
+		// 4xx answers other than "too many requests" mean the address or the message is
+		// refused: sending it again cannot help.
+		if ($status >= 400 && $status < 500 && $status != 429) {
+			return null;
+		}
+		if (!isset(self::RETRY_DELAYS[$attempt - 1])) {
+			return null;
+		}
+		return max(self::RETRY_DELAYS[$attempt - 1], min(86400, max(0, (int)$retry_after)));
 	}
 
 	/**
@@ -197,6 +232,9 @@ class CWebhook
 			return true;
 		}
 		$item = self::item($event, (int)$args['object'], $hook);
+		if ($item === null) {
+			return true;
+		}
 		if (is_string($item)) {
 			self::record($hook['hook_id'], 'Not sent: ' . $item);
 			return true;
@@ -215,11 +253,8 @@ class CWebhook
 		}
 
 		$attempt = max(1, (int)$args['attempt']);
-		// 4xx answers other than "too many requests" mean the address or the message is
-		// refused: sending it again cannot help.
-		$permanent = $result['status'] >= 400 && $result['status'] < 500 && $result['status'] != 429;
-		if (!$permanent && isset(self::RETRY_DELAYS[$attempt - 1])) {
-			$delay = max(self::RETRY_DELAYS[$attempt - 1], min(86400, $result['retry_after']));
+		$delay = self::retryDelay($result['status'], $attempt, $result['retry_after']);
+		if ($delay !== null) {
 			$args['attempt'] = $attempt + 1;
 			require_once DP_BASE_DIR . '/classes/event_queue.class.php';
 			$queue = new EventQueue;
@@ -247,8 +282,9 @@ class CWebhook
 	}
 
 	/**
-	 * What an event is about, as it is now: array(project, title, url), or the reason
-	 * (a string) why nothing may be sent.
+	 * What an event is about, as it is now: array(project, title, url), null when
+	 * skipped silently (private project, non-public task, removed or moved item), or
+	 * a string reason when the webhook's creator can no longer see it.
 	 */
 	static function item($event, $object_id, $hook)
 	{
@@ -261,11 +297,8 @@ class CWebhook
 		$q->addQuery('project_name, project_private');
 		$q->addWhere('project_id = ' . $project_id);
 		$project = $q->loadHash();
-		if (!$project) {
-			return 'the project no longer exists';
-		}
-		if ($project['project_private']) {
-			return 'the project is private';
+		if (!$project || $project['project_private']) {
+			return null;
 		}
 		if (!self::canSeeProject($project_id, $user_id)) {
 			return 'the user who added this webhook can no longer see the project';
@@ -291,7 +324,7 @@ class CWebhook
 		$row = $q->loadHash();
 		// Moved to another project since: that project's channels are not these.
 		if (!$row || (int)$row['project_id'] != $project_id) {
-			return 'the item is no longer in this project';
+			return null;
 		}
 
 		if ($event == 'forum_post') {
@@ -303,13 +336,14 @@ class CWebhook
 			$link = 'm=forums&a=viewer&forum_id=' . (int)$row['forum_id'] . '&message_id=' . $topic;
 		} else {
 			if ($row['task_access'] != 0) {
-				return 'the task is not public';
+				return null;
 			}
 			$perms =& $AppUI->acl();
 			$modules = ($event == 'task_log') ? array('tasks', 'task_log') : array('tasks');
 			foreach ($modules as $module) {
 				// Task log rules are kept by task.
-				if (!$perms->checkModule($module, 'view', $user_id)
+				if (!$perms->checkModule($module, 'access', $user_id)
+						|| !$perms->checkModule($module, 'view', $user_id)
 						|| $perms->checkModuleItemDenied($module, 'view', (int)$row['task_id'], $user_id)) {
 					return 'the user who added this webhook can no longer see the task';
 				}
@@ -353,9 +387,11 @@ class CWebhook
 			return array('text' => $message . "\n<" . $url . '>', 'unfurl_links' => false);
 		}
 		$url = (string)$text['url'];
+		$budget = max(0, 1999 - mb_strlen($url));
 		return array(
-			'content' => mb_substr($message, 0, 1999 - mb_strlen($url)) . "\n" . $url,
+			'content' => mb_substr($message, 0, $budget) . "\n" . $url,
 			'allowed_mentions' => array('parse' => array()),
+			'flags' => 4,
 		);
 	}
 

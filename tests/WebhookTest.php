@@ -66,4 +66,33 @@ class WebhookTest extends TestCase {
         $p = CWebhook::payload('slack', $this->text("a\r\n\tb"));
         $this->assertEquals(true, strpos($p['text'], 'New task: a b (Ann)') !== false);
     }
+
+    function testOverlongAddressRefused() {
+        $slack = 'https://hooks.slack.com/services/T0/B0/' . str_repeat('a', 470);
+        $discord = 'https://discord.com/api/webhooks/123/' . str_repeat('a', 470);
+        $this->assertEquals(false, strlen($slack) <= 500);
+        $this->assertEquals(false, strlen($discord) <= 500);
+        $this->assertEquals(false, CWebhook::serviceOf($slack));
+        $this->assertEquals(false, CWebhook::serviceOf($discord));
+    }
+
+    function testDiscordSuppressesEmbedsAndHandlesLongUrl() {
+        $t = $this->text('Hello');
+        $t['url'] = 'https://pm.example/' . str_repeat('x', 2500);
+        $p = CWebhook::payload('discord', $t);
+        $this->assertEquals(4, $p['flags']);
+        $this->assertEquals(true, is_string($p['content']) && strpos($p['content'], $t['url']) !== false);
+    }
+
+    function testRetryDelay() {
+        $this->assertEquals(null, CWebhook::retryDelay(400, 1));
+        $this->assertEquals(null, CWebhook::retryDelay(404, 1, 120));
+        $this->assertEquals(120, CWebhook::retryDelay(429, 1, 120));
+        $this->assertEquals(86400, CWebhook::retryDelay(429, 1, 200000));
+        $this->assertEquals(60, CWebhook::retryDelay(500, 1));
+        $this->assertEquals(300, CWebhook::retryDelay(0, 2));
+        $this->assertEquals(1800, CWebhook::retryDelay(503, 3));
+        $this->assertEquals(7200, CWebhook::retryDelay(502, 4));
+        $this->assertEquals(null, CWebhook::retryDelay(500, 5));
+    }
 }

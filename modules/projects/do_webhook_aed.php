@@ -15,12 +15,15 @@ $action = dPgetParam($_POST, 'hook_action', '');
 $back = 'm=projects&a=view&project_id=' . $project_id;
 
 if ($action === 'add') {
-	$msg = CWebhook::add($project_id, dPgetParam($_POST, 'hook_name', ''),
-		dPgetParam($_POST, 'hook_url', ''), dPgetParam($_POST, 'hook_events', array()));
+	$hook_name = trim((string)dPgetParam($_POST, 'hook_name', ''));
+	$hook_url = trim((string)dPgetParam($_POST, 'hook_url', ''));
+	$msg = CWebhook::add($project_id, $hook_name, $hook_url, dPgetParam($_POST, 'hook_events', array()));
 	if ($msg) {
 		$AppUI->setMsg($msg, UI_MSG_ERROR);
 	} else {
-		dPaudit('webhook.added', 'chat webhook added', 'projects', $project_id);
+		$service = (string)CWebhook::serviceOf($hook_url);
+		$label = mb_substr($hook_name === '' ? ucfirst($service) : $hook_name, 0, 100);
+		dPaudit('webhook.added', 'chat webhook added: ' . $label . ' (' . $service . ')', 'projects', $project_id);
 		$AppUI->setMsg('Webhook added', UI_MSG_OK);
 	}
 	$AppUI->redirect($back);
@@ -35,7 +38,7 @@ if (!$hook || (int)$hook['hook_project'] !== $project_id) {
 
 if ($action === 'remove') {
 	CWebhook::remove($hook['hook_id']);
-	dPaudit('webhook.removed', 'chat webhook removed: ' . $hook['hook_name'], 'projects', $project_id);
+	dPaudit('webhook.removed', 'chat webhook removed: ' . $hook['hook_name'] . ' (' . $hook['hook_service'] . ')', 'projects', $project_id);
 	$AppUI->setMsg('Webhook removed', UI_MSG_ALERT);
 } else if ($action === 'test') {
 	require_once $AppUI->getModuleClass('projects');
@@ -48,7 +51,8 @@ if ($action === 'remove') {
 		$sender = new CWebhook();
 		$error = $sender->test($hook, $AppUI->_('Test message', UI_OUTPUT_RAW), $project->project_name);
 		if ($error) {
-			$AppUI->setMsg($AppUI->_('The test message was not sent:') . ' ' . dPhtml($error), UI_MSG_ERROR);
+			$AppUI->setMsg('The test message was not sent:', UI_MSG_ERROR);
+			$AppUI->setMsg($error, UI_MSG_ERROR, true);
 		} else {
 			$AppUI->setMsg('Test message sent', UI_MSG_OK);
 		}

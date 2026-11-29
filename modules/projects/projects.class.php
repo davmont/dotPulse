@@ -236,94 +236,101 @@ class CProject extends CDpObject
 		// New task ID to old parent array
 		$nid2op = array();
 
-		// Copy each task into this project and get their deps
-		foreach ($tasks as $orig => $void) {
-			$objTask = new CTask();
-			$objTask->load($orig);
+		require_once DP_BASE_DIR . '/classes/webhook.class.php';
+		$prevSuspended = CWebhook::$suspended;
+		CWebhook::$suspended = true;
+		try {
+			// Copy each task into this project and get their deps
+			foreach ($tasks as $orig => $void) {
+				$objTask = new CTask();
+				$objTask->load($orig);
 
-			// Grab the old parent id
-			$oldParent = (integer) $objTask->task_parent;
+				// Grab the old parent id
+				$oldParent = (integer) $objTask->task_parent;
 
-			$deps[$orig] = $objTask->getDependencies();
-			$destTask = $objTask->copy($this->project_id, 0);
-			$nid2op[$destTask->task_id] = $oldParent;
-			$tasks[$orig] = $destTask;
-			$taskXref[$orig] = (integer) $destTask->task_id;
-		}
-
-		// Build new dependencies array
-		foreach ($deps as $odkey => $od) {
-			$ndt = '';
-			$ndkey = $taskXref[$odkey];
-			$odep = explode(',', $od);
-			foreach ($odep as $odt) {
-				// '' when the task has no dependency; others may be outside the copy.
-				if (isset($taskXref[$odt])) {
-					$ndt = $ndt . $taskXref[$odt] . ',';
-				}
+				$deps[$orig] = $objTask->getDependencies();
+				$destTask = $objTask->copy($this->project_id, 0);
+				$nid2op[$destTask->task_id] = $oldParent;
+				$tasks[$orig] = $destTask;
+				$taskXref[$orig] = (integer) $destTask->task_id;
 			}
-			$ndt = rtrim($ndt, ',');
-			$newDeps[$ndkey] = $ndt;
-		}
 
-		$q->addTable('tasks');
-		$q->addQuery('task_id');
-		$q->addWhere('task_project =' . (int)$this->project_id);
-		$tasks = $q->loadColumn();
-
-		// Update dates based on new project's start date.
-		$origDate = new CDate($origProject->project_start_date);
-		$origStartHour = new CDate($this->project_start_date);
-		$destDate = new CDate($this->project_start_date);
-		foreach ($tasks as $task_id) {
-			$newTask = new CTask();
-			$newTask->load($task_id);
-			if (in_array($task_id, $taskXref)) {
-				$task_date_vars = array('task_start_date', 'task_end_date');
-				// The dates skip the holidays of the owner's workplace.
-				$holiday_calendar = CDate::holidayCalendarForUser($newTask->task_owner);
-				$origStartHour->setHolidayCalendar($holiday_calendar);
-				$destDate->setHolidayCalendar($holiday_calendar);
-
-				//Adjust task dates based on calculated offsets
-				foreach ($task_date_vars as $my_date) {
-					if (
-						!empty($newTask->$my_date)
-						&& $newTask->$my_date != '0000-00-00 00:00:00'
-					) {
-						$origDate->setDate($newTask->$my_date);
-						$origStartHour->setDate($newTask->$my_date);
-						$origStartHour->setTime(intval(dPgetConfig('cal_day_start')));
-						$destDate->setDate($newTask->$my_date);
-						$destDate->addDays($dateOffset);
-						if ($scale_project) {
-							$offsetAdd = (round(($origDate->dateDiff($origStartDate)) * $ratio)
-								- $origDate->dateDiff($origStartDate));
-							$destDate->addDays($offsetAdd);
-
-							$hours_in = $origStartHour->calcDuration($origDate);
-							$offsetAddHours = (round($hours_in * $ratio) - $hours_in);
-							if ($offsetAddHours % dPgetConfig('daily_working_hours')) {
-								$destDate->addDuration($offsetAddHours);
-							}
-
-						}
-						$destDate = $destDate->next_working_day();
-						$newTask->$my_date = $destDate->format(FMT_DATETIME_MYSQL);
+			// Build new dependencies array
+			foreach ($deps as $odkey => $od) {
+				$ndt = '';
+				$ndkey = $taskXref[$odkey];
+				$odep = explode(',', $od);
+				foreach ($odep as $odt) {
+					// '' when the task has no dependency; others may be outside the copy.
+					if (isset($taskXref[$odt])) {
+						$ndt = $ndt . $taskXref[$odt] . ',';
 					}
 				}
+				$ndt = rtrim($ndt, ',');
+				$newDeps[$ndkey] = $ndt;
+			}
 
-				//Adjust durration to scale
-				if ($scale_project) {
-					$newTask->task_duration = round(($newTask->task_duration * $ratio), 2);
-				}
-				$newTask->task_parent = $taskXref[$nid2op[$newTask->task_id]];
+			$q->addTable('tasks');
+			$q->addQuery('task_id');
+			$q->addWhere('task_project =' . (int)$this->project_id);
+			$tasks = $q->loadColumn();
 
+			// Update dates based on new project's start date.
+			$origDate = new CDate($origProject->project_start_date);
+			$origStartHour = new CDate($this->project_start_date);
+			$destDate = new CDate($this->project_start_date);
+			foreach ($tasks as $task_id) {
+				$newTask = new CTask();
+				$newTask->load($task_id);
+				if (in_array($task_id, $taskXref)) {
+					$task_date_vars = array('task_start_date', 'task_end_date');
+					// The dates skip the holidays of the owner's workplace.
+					$holiday_calendar = CDate::holidayCalendarForUser($newTask->task_owner);
+					$origStartHour->setHolidayCalendar($holiday_calendar);
+					$destDate->setHolidayCalendar($holiday_calendar);
+
+					//Adjust task dates based on calculated offsets
+					foreach ($task_date_vars as $my_date) {
+						if (
+							!empty($newTask->$my_date)
+							&& $newTask->$my_date != '0000-00-00 00:00:00'
+						) {
+							$origDate->setDate($newTask->$my_date);
+							$origStartHour->setDate($newTask->$my_date);
+							$origStartHour->setTime(intval(dPgetConfig('cal_day_start')));
+							$destDate->setDate($newTask->$my_date);
+							$destDate->addDays($dateOffset);
+							if ($scale_project) {
+								$offsetAdd = (round(($origDate->dateDiff($origStartDate)) * $ratio)
+									- $origDate->dateDiff($origStartDate));
+								$destDate->addDays($offsetAdd);
+
+								$hours_in = $origStartHour->calcDuration($origDate);
+								$offsetAddHours = (round($hours_in * $ratio) - $hours_in);
+								if ($offsetAddHours % dPgetConfig('daily_working_hours')) {
+									$destDate->addDuration($offsetAddHours);
+								}
+
+							}
+							$destDate = $destDate->next_working_day();
+							$newTask->$my_date = $destDate->format(FMT_DATETIME_MYSQL);
+						}
+					}
+
+					//Adjust durration to scale
+					if ($scale_project) {
+						$newTask->task_duration = round(($newTask->task_duration * $ratio), 2);
+					}
+					$newTask->task_parent = $taskXref[$nid2op[$newTask->task_id]];
+
+					$newTask->store();
+					$newTask->updateDependencies($newDeps[$task_id]);
+				}// end check if imported task
 				$newTask->store();
-				$newTask->updateDependencies($newDeps[$task_id]);
-			}// end check if imported task
-			$newTask->store();
-		} // end Fix record integrity
+			} // end Fix record integrity
+		} finally {
+			CWebhook::$suspended = $prevSuspended;
+		}
 
 	} // end of importTasks
 

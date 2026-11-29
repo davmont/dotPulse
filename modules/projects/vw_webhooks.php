@@ -51,11 +51,31 @@ foreach ($hooks as $hook) {
 	$q->leftJoin('contacts', 'c', 'c.contact_id = u.user_contact');
 	$q->addQuery("CONCAT_WS(' ', contact_first_name, contact_last_name)");
 	$q->addWhere('u.user_id = ' . (int)$hook['hook_user']);
-	$added_by = $q->loadResult();
+	$added_by = trim((string)$q->loadResult());
+	if ($added_by === '') {
+		$added_by = '-';
+	}
 	$last = '-';
 	if ($hook['hook_last_date']) {
 		$date = new CDate($hook['hook_last_date']);
-		$last = $date->format($df) . ': ' . $hook['hook_last_status'];
+		$status_text = (string)$hook['hook_last_status'];
+		$exact_statuses = array(
+			'Sent' => $AppUI->_('Sent', UI_OUTPUT_RAW),
+			'Not sent: the user who added this webhook can no longer see the project' => $AppUI->_('Not sent: the user who added this webhook can no longer see the project', UI_OUTPUT_RAW),
+			'Not sent: the user who added this webhook can no longer see the forum' => $AppUI->_('Not sent: the user who added this webhook can no longer see the forum', UI_OUTPUT_RAW),
+			'Not sent: the user who added this webhook can no longer see the task' => $AppUI->_('Not sent: the user who added this webhook can no longer see the task', UI_OUTPUT_RAW),
+		);
+		if (isset($exact_statuses[$status_text])) {
+			$status_text = $exact_statuses[$status_text];
+		} else {
+			foreach (array('Failed, will retry:' => 19, 'Failed:' => 7, 'Not sent:' => 9) as $prefix => $len) {
+				if (strpos($status_text, $prefix) === 0) {
+					$status_text = $AppUI->_($prefix, UI_OUTPUT_RAW) . substr($status_text, $len);
+					break;
+				}
+			}
+		}
+		$last = $date->format($df) . ': ' . $status_text;
 	}
 	?>
 <tr>
@@ -66,7 +86,7 @@ foreach ($hooks as $hook) {
 	<td><?php echo dPhtml($last); ?></td>
 	<td nowrap="nowrap">
 		<?php foreach (array('test' => 'Send test message', 'remove' => 'Remove') as $do => $label) { ?>
-		<form method="post" action="<?php echo $action; ?>">
+		<form method="post" action="<?php echo $action; ?>" style="display:inline-block;margin:0 4px 2px 0;">
 			<input type="hidden" name="dosql" value="do_webhook_aed" />
 			<input type="hidden" name="project_id" value="<?php echo (int)$project_id; ?>" />
 			<input type="hidden" name="hook_id" value="<?php echo (int)$hook['hook_id']; ?>" />
@@ -95,7 +115,7 @@ foreach ($hooks as $hook) {
 <tr>
 	<td align="right" nowrap="nowrap"><label for="hook_url"><?php echo $AppUI->_('Webhook address'); ?>:</label></td>
 	<td>
-		<input type="password" class="text" name="hook_url" id="hook_url" size="80" maxlength="500" autocomplete="off" required="required" />
+		<input type="password" class="text" name="hook_url" id="hook_url" size="80" maxlength="500" autocomplete="new-password" required="required" />
 		<br /><?php echo $AppUI->_('A Slack or Discord incoming webhook address. Anyone who has it can post to the channel.'); ?>
 	</td>
 </tr>
