@@ -88,11 +88,18 @@ if (is_array($selected) && count($selected)) {
 	if (!count($safe_selected)) {
 		// nothing the user may change
 	} else if ($task_priority == 'c') {
-		// mark task as completed
-		$q->addTable('tasks');
-		$q->addUpdate('task_percent_complete', "'100'");
-		$q->addWhere('task_id IN (' . $in_clause . ')');
-		db_exec($q->prepare(true));
+		// mark task as completed through CTask::store() so parent dynamics and webhooks run
+		foreach ($safe_selected as $task_id) {
+			$t = new CTask();
+			if ($t->load($task_id) && (int)$t->task_percent_complete < 100) {
+				$t->htmlDecode();
+				$t->task_percent_complete = 100;
+				if (!$t->task_end_date || $t->task_end_date == '0000-00-00 00:00:00') {
+					$t->task_end_date = date('Y-m-d H:i:s');
+				}
+				$t->store();
+			}
+		}
 	} else if ($task_priority == 'd') {
 		// delete task, with what CTask::delete() removes with it (children, assignments, logs)
 		foreach ($safe_selected as $task_id) {

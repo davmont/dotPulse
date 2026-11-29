@@ -47,6 +47,8 @@ class CAuditLog
 			'role.deleted' => 'Role deleted',
 			'config.changed' => 'System configuration changed',
 			'module.changed' => 'Module installed, removed, upgraded or switched',
+			'webhook.added' => 'Chat webhook added to a project',
+			'webhook.removed' => 'Chat webhook removed from a project',
 		);
 	}
 

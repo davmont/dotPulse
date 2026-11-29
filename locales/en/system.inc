@@ -549,3 +549,5 @@ There are mouseover-tooltips and (?)-information popups with each of the fields 
 "Added"=>"Added",
 "Import Contacts"=>"Import Contacts",
 "This module cannot be turned off."=>"This module cannot be turned off.",
+"Chat webhook added to a project"=>"Chat webhook added to a project",
+"Chat webhook removed from a project"=>"Chat webhook removed from a project",

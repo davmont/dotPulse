@@ -465,7 +465,8 @@ class CAppUI
 			$str = $x;
 		} else if (
 			dPgetConfig('locale_warn') && !($this->base_locale == $this->user_locale
-				&& in_array($str, @$GLOBALS['translate']))
+				&& is_array($GLOBALS['translate'] ?? null)
+				&& in_array($str, $GLOBALS['translate']))
 		) {
 			$str .= dPgetConfig('locale_alert');
 		}

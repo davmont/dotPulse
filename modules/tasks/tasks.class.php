@@ -620,6 +620,8 @@ class CTask extends CDpObject
 			global $oTsk;
 			$oTsk = new CTask();
 			$oTsk->peek($this->task_id);
+			// Read now: storing dependent tasks below replaces the global $oTsk.
+			$completed = ($oTsk->task_percent_complete < 100 && $this->task_percent_complete >= 100);
 
 			// if task_status changed, then update subtasks
 			if ($this->task_status != $oTsk->task_status) {
@@ -740,6 +742,12 @@ class CTask extends CDpObject
 		if (!$ret) {
 			return get_class($this) . '::store failed <br />' . db_error();
 		} else {
+			require_once DP_BASE_DIR . '/classes/webhook.class.php';
+			if ($this->_action == 'added') {
+				CWebhook::notify('task_new', $this->task_project, $this->task_id);
+			} else if (!empty($completed)) {
+				CWebhook::notify('task_done', $this->task_project, $this->task_id);
+			}
 			return NULL;
 		}
 	}
@@ -2628,6 +2636,21 @@ class CTaskLog extends CDpObject
 		$spacedDescription = $this->task_log_description;
 		parent::dPTrimAll();
 		$this->task_log_description = $spacedDescription;
+	}
+
+	function store($updateNulls = false)
+	{
+		$new = !$this->task_log_id;
+		$msg = parent::store($updateNulls);
+		if (!$msg && $new) {
+			require_once DP_BASE_DIR . '/classes/webhook.class.php';
+			$q = new DBQuery;
+			$q->addTable('tasks');
+			$q->addQuery('task_project');
+			$q->addWhere('task_id = ' . (int)$this->task_log_task);
+			CWebhook::notify('task_log', $q->loadResult(), $this->task_log_id);
+		}
+		return $msg;
 	}
 
 	// overload check method

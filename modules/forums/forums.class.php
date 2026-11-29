@@ -239,6 +239,15 @@ class CForumMessage {
 
 			$forum->store(); ## TODO handle error now
 
+			if ($new_id && $this->message_id) {
+				require_once DP_BASE_DIR . '/classes/webhook.class.php';
+				$q = new DBQuery;
+				$q->addTable('forums');
+				$q->addQuery('forum_project');
+				$q->addWhere('forum_id = ' . (int)$this->message_forum);
+				CWebhook::notify('forum_post', $q->loadResult(), $this->message_id);
+			}
+
 			return $this->sendWatchMail( false );
 		}
 

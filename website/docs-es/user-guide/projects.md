@@ -154,6 +154,7 @@ Las pestañas básicas son:
 | Foros | Los foros de debate vinculados al proyecto. Consulte [Ficheros, foros y enlaces](files-forums-links.md#forums). |
 | Ficheros | Los ficheros adjuntos al proyecto. |
 | Eventos | Los eventos de calendario del proyecto. |
+| Avisos en chat | Mensajes de Slack y Discord sobre el proyecto, para quienes pueden editarlo. Consulte [Avisos en chat](#chat-notifications). |
 
 Los módulos complementarios añaden más pestañas cuando están instalados. Los más habituales son:
 
@@ -168,6 +169,29 @@ Los módulos complementarios añaden más pestañas cuando están instalados. Lo
 | Costs, Presupuesto | Costs | Estimaciones de costes y el presupuesto. |
 | Diario | Diario | Notas fechadas sobre el proyecto. |
 | Inicio | Inicio | El acta de constitución del proyecto. |
+
+## Avisos en chat { #chat-notifications }
+
+dotPulse puede publicar las novedades de un proyecto en un canal de Slack o Discord. Quienes pueden editar el proyecto encuentran la pestaña **Avisos en chat** en su página.
+
+1. Cree un webhook entrante para el canal. En Slack, añada *Incoming Webhooks* a una aplicación de Slack y copie la dirección, que empieza por `https://hooks.slack.com/services/`. En Discord, abra los ajustes del canal, después **Integraciones > Webhooks**, y copie la dirección, que empieza por `https://discord.com/api/webhooks/`.
+2. En la pestaña, escriba un nombre y la dirección, elija los eventos y pulse **añadir**.
+3. Pulse **Enviar mensaje de prueba** para comprobarlo.
+
+Los eventos son **Nueva tarea**, **Tarea completada**, **Nuevo registro de tarea** y **Nuevo mensaje en el foro**. Un mensaje lleva el nombre del proyecto, el evento, el título, quién hizo el cambio y un enlace. Las descripciones y los textos de los mensajes no se envían.
+
+!!! warning "Atención"
+    Todos los miembros del canal leen estos mensajes, tengan los permisos que tengan en dotPulse. Trate la dirección del webhook como una contraseña: quien la tenga puede publicar en el canal.
+
+No se envía nada:
+
+- mientras el proyecto sea privado;
+- sobre tareas cuyo acceso no sea *Público*;
+- cuando el usuario que añadió el webhook ya no puede ver el proyecto, la tarea o el foro. Otro usuario que pueda editar el proyecto puede quitar el webhook y volver a añadirlo.
+
+Los mensajes salen cuando se ejecuta el [procesador de la cola](../getting-started/install.md#set-up-the-cron-job), así que el servidor necesita esa tarea cron. Un mensaje que falla se intenta hasta cinco veces durante unas dos horas y media; la columna **Último resultado** muestra lo ocurrido. El servidor debe poder conectar con Slack o Discord, y los enlaces de los mensajes funcionan para quienes puedan acceder a su sitio de dotPulse.
+
+Las respuestas en el canal no se copian en dotPulse.
 
 ## Eliminar un proyecto { #delete-a-project }
 

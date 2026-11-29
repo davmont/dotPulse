@@ -118,6 +118,11 @@ class CApi
 		}
 		$this->AppUI->loadPrefs($this->AppUI->user_id);
 		$this->AppUI->setUserLocale();
+		$AppUI =& $this->AppUI;
+		$m = '';
+		$dPconfig = $GLOBALS['dPconfig'] ?? array();
+		@include_once DP_BASE_DIR . '/locales/' . $this->AppUI->user_locale . '/locales.php';
+		@include DP_BASE_DIR . '/locales/core.php';
 		$this->user_id = (int)$this->AppUI->user_id;
 		$this->username = $user['user_username'];
 		$this->scope = $row['token_scope'];

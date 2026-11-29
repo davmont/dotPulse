@@ -544,3 +544,5 @@
 "Updated the existing contact"=>"Actualizado el contacto existente",
 "Added"=>"Añadido",
 "This module cannot be turned off."=>"Este módulo no se puede desactivar.",
+"Chat webhook added to a project"=>"Webhook de chat añadido a un proyecto",
+"Chat webhook removed from a project"=>"Webhook de chat quitado de un proyecto",

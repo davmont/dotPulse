@@ -393,3 +393,8 @@
 "Dark"=>"Oscura",
 "Automatic (follows the computer)"=>"Automática (sigue al ordenador)",
 "Themes without a dark palette are always light."=>"Los temas sin paleta oscura se ven siempre claros.",
+"New task"=>"Nueva tarea",
+"Task completed"=>"Tarea completada",
+"New task log"=>"Nuevo registro de tarea",
+"New forum message"=>"Nuevo mensaje en el foro",
+"Test message"=>"Mensaje de prueba",

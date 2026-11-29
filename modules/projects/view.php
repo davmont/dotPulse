@@ -530,6 +530,10 @@ if ($canAccessTask) {
 if (getPermission('forums', 'access')) {
 	$tabBox->add(DP_BASE_DIR . '/modules/projects/vw_forums', $AppUI->_('Forums'));
 }
+require_once DP_BASE_DIR . '/classes/webhook.class.php';
+if (CWebhook::canManage($project_id)) {
+	$tabBox->add(DP_BASE_DIR . '/modules/projects/vw_webhooks', $AppUI->_('Chat notifications'));
+}
 
 $tabBox->loadExtras($m);
 // The saved tab may not exist here (journal/initiating switched off, add-on

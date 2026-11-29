@@ -191,3 +191,20 @@ UPDATE `%dbprefix%user_preferences` SET `pref_value` = 'dotpulse' WHERE `pref_na
 INSERT INTO `%dbprefix%user_preferences` (`pref_user`, `pref_name`, `pref_value`)
   SELECT '0', 'UIAPPEARANCE', 'light' FROM DUAL
   WHERE NOT EXISTS (SELECT 1 FROM `%dbprefix%user_preferences` WHERE `pref_user` = '0' AND `pref_name` = 'UIAPPEARANCE');
+
+# 20261128
+# Chat notifications: a project's Slack and Discord incoming webhooks
+CREATE TABLE IF NOT EXISTS `%dbprefix%project_webhooks` (
+  hook_id int(11) NOT NULL auto_increment,
+  hook_project int(11) NOT NULL,
+  hook_name varchar(100) NOT NULL default '',
+  hook_service varchar(10) NOT NULL,
+  hook_url varchar(500) NOT NULL,
+  hook_events varchar(255) NOT NULL default '',
+  hook_user int(11) NOT NULL,
+  hook_created datetime NOT NULL,
+  hook_last_date datetime default NULL,
+  hook_last_status varchar(255) NOT NULL default '',
+  PRIMARY KEY (hook_id),
+  KEY idx_hook_project (hook_project)
+);

@@ -620,6 +620,23 @@ CREATE TABLE %dbprefix%api_tokens (
   KEY idx_token_user (token_user)
 );
 
+# Chat notifications: a project's Slack and Discord incoming webhooks
+DROP TABLE IF EXISTS %dbprefix%project_webhooks;
+CREATE TABLE %dbprefix%project_webhooks (
+  hook_id int(11) NOT NULL auto_increment,
+  hook_project int(11) NOT NULL,
+  hook_name varchar(100) NOT NULL default '',
+  hook_service varchar(10) NOT NULL,
+  hook_url varchar(500) NOT NULL,
+  hook_events varchar(255) NOT NULL default '',
+  hook_user int(11) NOT NULL,
+  hook_created datetime NOT NULL,
+  hook_last_date datetime default NULL,
+  hook_last_status varchar(255) NOT NULL default '',
+  PRIMARY KEY (hook_id),
+  KEY idx_hook_project (hook_project)
+);
+
 #20040910
 #Pinned tasks
 CREATE TABLE %dbprefix%user_task_pin (
