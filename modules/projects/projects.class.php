@@ -399,6 +399,35 @@ class CProject extends CDpObject
 	}
 
 	/**
+	 * Whether a user may see a project: access to the Projects module, and the
+	 * project among the user's allowed projects (including its company).
+	 *
+	 * @param int $project_id
+	 * @param int|null $user_id the logged-in user when null
+	 * @return bool
+	 */
+	static function canView($project_id, $user_id = null)
+	{
+		global $AppUI;
+		$project_id = (int)$project_id;
+		$user_id = (int)(($user_id === null) ? $AppUI->user_id : $user_id);
+		if ($project_id <= 0 || $user_id <= 0) {
+			return false;
+		}
+		$perms =& $AppUI->acl();
+		if (!$perms->checkModule('projects', 'access', $user_id)) {
+			return false;
+		}
+		$q = new DBQuery;
+		$q->addTable('projects');
+		$q->addQuery('COUNT(*)');
+		$q->addWhere('project_id = ' . $project_id);
+		$project = new CProject();
+		$project->setAllowedSQL($user_id, $q);
+		return (bool)$q->loadResult();
+	}
+
+	/**
 	 * Progress of projects, as on the project pages: the tasks' percent complete weighted
 	 * by duration (days counted as daily_working_hours). Returns project id => percent
 	 * (0-100, rounded to one decimal); projects without tasks are 0.

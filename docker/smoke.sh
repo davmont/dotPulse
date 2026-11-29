@@ -108,6 +108,26 @@ rm -f "$CJ"
 check "login page has no inline JavaScript" "$(curl -s $U | grep -ciE ' on[a-z]+=|javascript:|<script>|<script type="text/javascript">')" "0"
 login admin passwd >/dev/null
 
+# Forum access: requires both forum view permission and project visibility
+$DB -e "INSERT INTO dotp_companies (company_name, company_owner) VALUES ('SmokeForumCo', 1)"
+FCID=$($DB -e "SELECT MAX(company_id) FROM dotp_companies WHERE company_name='SmokeForumCo'")
+$DB -e "INSERT INTO dotp_projects (project_name, project_short_name, project_company, project_owner, project_status) VALUES ('SmokeForumProj', 'SMKFOR', $FCID, 1, 3)"
+FPID=$($DB -e "SELECT MAX(project_id) FROM dotp_projects WHERE project_name='SmokeForumProj'")
+$DB -e "INSERT INTO dotp_forums (forum_project, forum_status, forum_owner, forum_name, forum_create_date, forum_description, forum_moderated) VALUES ($FPID, 1, 1, 'SmokeSecretForum', NOW(), 'd', 0)"
+FFID=$($DB -e "SELECT MAX(forum_id) FROM dotp_forums WHERE forum_name='SmokeSecretForum'")
+WID=$($DB -e "SELECT user_id FROM dotp_users WHERE user_username='worker'")
+$DB -e "INSERT INTO dotp_dotpermissions (acl_id, user_id, section, axo, permission, allow, priority, enabled) VALUES (999999, '$WID', 'projects', '$FPID', 'view', 0, 1, 1)"
+login worker worker >/dev/null; T=$(token)
+check "worker denied forum viewer on hidden project" "$(code "$U?m=forums&a=viewer&forum_id=$FFID")" "302:$U?m=public&a=access_denied"
+check "worker denied forum PDF on hidden project" "$(code "$U?m=forums&a=view_pdf&forum_id=$FFID&suppressHeaders=1")" "302:$U?m=public&a=access_denied"
+check "worker denied post_message on hidden project" "$(code "$U?m=forums&a=post_message&forum_id=$FFID")" "302:$U?m=public&a=access_denied"
+check "worker cannot create forum in hidden project" "$(code -X POST "$U?m=forums" -d "dosql=do_forum_aed&forum_id=0&forum_name=SmokeInjected&forum_project=$FPID&forum_owner=$WID&csrf_token=$T")" "302:$U?m=public&a=access_denied"
+check "hidden project forum not inserted" "$($DB -e "SELECT COUNT(*) FROM dotp_forums WHERE forum_name='SmokeInjected'")" "0"
+check "selector hides forum of denied project" "$(curl -s -c "$CJ" -b "$CJ" "$U?m=public&a=selector&table=forums&callback=cb&dialog=1" | grep -c 'SmokeSecretForum')" "0"
+login guest guest >/dev/null
+check "guest denied direct post_message" "$(code "$U?m=forums&a=post_message&forum_id=$FFID")" "302:$U?m=public&a=access_denied"
+$DB -e "DELETE FROM dotp_dotpermissions WHERE acl_id=999999; DELETE FROM dotp_forums WHERE forum_id=$FFID OR forum_name='SmokeInjected'; DELETE FROM dotp_projects WHERE project_id=$FPID; DELETE FROM dotp_companies WHERE company_id=$FCID"
+
 # No PHP fatals during the run
 F=$(docker compose logs --since $(( $(date +%s) - START + 2 ))s web 2>&1 | grep -c 'PHP Fatal')
 check "no PHP fatals" "$F" "0"

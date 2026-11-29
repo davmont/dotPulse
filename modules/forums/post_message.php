@@ -11,7 +11,7 @@ $forum_id = (int) dPgetParam($_REQUEST, 'forum_id', 0);
 $canEdit = getPermission('forums', 'edit', $forum_id);
 
 // Also reachable without viewer.php (a=post_message); a reply quotes the message.
-if (!CForum::canView($forum_id)) {
+if (!CForum::canView($forum_id) || !$canEdit) {
 	$AppUI->redirect('m=public&a=access_denied');
 }
 

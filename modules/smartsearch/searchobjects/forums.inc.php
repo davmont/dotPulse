@@ -19,7 +19,7 @@ class forums extends smartsearch
 	var $search_fields = array('forum_name', 'forum_description');
 	var $display_fields = array('forum_name', 'forum_description');
 
-	function canViewRecord($id) {
+	function canViewRecord($id, $record = array()) {
 		return CForum::canView($id);
 	}
 

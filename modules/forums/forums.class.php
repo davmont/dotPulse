@@ -61,13 +61,7 @@ class CForum extends CDpObject {
 			return true;
 		}
 
-		$q = new DBQuery;
-		$q->addTable('projects');
-		$q->addQuery('COUNT(*)');
-		$q->addWhere('project_id = ' . (int)$forum['forum_project']);
-		$project = new CProject();
-		$project->setAllowedSQL($user_id, $q);
-		return (bool)$q->loadResult();
+		return CProject::canView($forum['forum_project'], $user_id);
 	}
 
 	function bind( $hash ) {

@@ -80,7 +80,7 @@ class smartsearch  {
 					continue;
 				}
 				$shown[$row_id] = true;
-				if ($this->canViewRecord($records[$key])) {
+				if ($this->canViewRecord($records[$key], $records)) {
 					$module_count++;
 					$record_count++;
 					$ii = 0;
@@ -116,7 +116,7 @@ class smartsearch  {
 	}
 	
 	/** Whether the user may see a found record; $id is its primary key. */
-	function canViewRecord($id) {
+	function canViewRecord($id, $record = array()) {
 		return getPermission($this->table_module, 'view', $id);
 	}
 

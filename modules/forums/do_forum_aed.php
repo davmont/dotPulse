@@ -4,10 +4,11 @@ if (!defined('DP_BASE_DIR')){
 }
 
 $del = dPgetParam($_POST, 'del', 0);
+$forum_id = dPgetIntParam($_POST, 'forum_id', 0);
 // Permission on this record, as its addedit page checks.
-dPrequireWritePermission('forums', dPgetParam($_POST, 'forum_id', 0), $del);
+dPrequireWritePermission('forums', $forum_id, $del);
 // An existing forum must also be one the user may see.
-if (dPgetIntParam($_POST, 'forum_id', 0) && !CForum::canView(dPgetIntParam($_POST, 'forum_id', 0))) {
+if ($forum_id && !CForum::canView($forum_id)) {
 	$AppUI->setMsg('Access denied.', UI_MSG_ERROR);
 	$AppUI->redirect('m=public&a=access_denied');
 }
@@ -17,6 +18,11 @@ $obj = new CForum();
 if (($msg = $obj->bind( $_POST ))) {
 	$AppUI->setMsg( $msg, UI_MSG_ERROR );
 	$AppUI->redirect();
+}
+// A created or moved forum must belong to a project the user may see.
+if (!$del && (!((int)$obj->forum_project) || !CProject::canView($obj->forum_project))) {
+	$AppUI->setMsg('Access denied.', UI_MSG_ERROR);
+	$AppUI->redirect('m=public&a=access_denied');
 }
 
 // prepare (and translate) the module name ready for the suffix
