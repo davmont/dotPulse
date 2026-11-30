@@ -208,3 +208,11 @@ CREATE TABLE IF NOT EXISTS `%dbprefix%project_webhooks` (
   PRIMARY KEY (hook_id),
   KEY idx_hook_project (hook_project)
 );
+
+# 20261130
+# The site address e-mailed links start with (the installer fills it in), and file names
+# without line breaks or other control characters (a name with one was served inline)
+INSERT INTO `%dbprefix%config` (`config_name`, `config_value`, `config_group`, `config_type`)
+  SELECT 'site_url', '', '', 'text' FROM DUAL
+  WHERE NOT EXISTS (SELECT 1 FROM `%dbprefix%config` WHERE `config_name` = 'site_url');
+UPDATE `%dbprefix%files` SET `file_name` = REPLACE(REPLACE(REPLACE(REPLACE(`file_name`, CHAR(13), ''), CHAR(10), ''), CHAR(9), ''), CHAR(0), '');

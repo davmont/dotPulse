@@ -19,7 +19,7 @@ function dPadminSettingsSections()
 		'general' => array('title' => 'General', 'icon' => 'gear',
 			'text' => 'Name, address, language, currency and the page shown after login.',
 			'groups' => array(
-				'Site' => array('company_name', 'page_title', 'site_domain'),
+				'Site' => array('company_name', 'page_title', 'site_url', 'site_domain'),
 				'Language and appearance' => array('host_locale', 'host_style', 'currency_symbol'),
 				'Start page' => array('default_view_m', 'default_view_a', 'default_view_tab'),
 			)),

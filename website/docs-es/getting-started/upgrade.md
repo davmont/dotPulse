@@ -60,6 +60,7 @@ Las notas de versión indican qué módulos cambian en cada versión, y lo que h
 ## 5. Comprobar el sitio { #5-check-the-site }
 
 - Inicie sesión, abra algunos proyectos y tareas, y mire **Administración del Sistema**: la página de inicio muestra la versión que tiene ahora.
+- Revise **Administración del Sistema › General › Dirección del sitio**. La actualización la rellena, si está vacía, con la dirección con la que abrió el instalador. Mientras esté vacía no se envían los correos para restablecer la contraseña.
 - Si usa el correo, envíe un mensaje de prueba desde **Administración del Sistema › Avisos y correo**.
 
 ## Actualizar desde dotProject 2.x { #upgrading-from-dotproject-2x }

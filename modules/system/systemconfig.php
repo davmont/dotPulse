@@ -195,6 +195,10 @@ if (is_dir(DP_BASE_DIR . '/install')) {
 	echo '<div class="dpa-note dpa-warn">' . dPadminIcon('alert') . '<span>'
 		. $AppUI->_('The install directory is still on the server: remove it or deny access to it.') . '</span></div>';
 }
+if ($section == 'general' && $query === '' && dPsiteUrl() === '') {
+	echo '<div class="dpa-note dpa-warn">' . dPadminIcon('alert') . '<span>'
+		. $AppUI->_('The site address is not set: password reset mails are not sent.') . '</span></div>';
+}
 ?>
 <form name="cfgFrm" action="?m=system&amp;a=systemconfig" method="post" class="dpa-main">
 <input type="hidden" name="dosql" value="do_systemconfig_aed" />

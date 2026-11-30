@@ -119,6 +119,12 @@ class CFile extends CDpObject
 	function check()
 	{
 		// ensure the integrity of some variables
+		if ($this->file_name !== null) {
+			$this->file_name = dPsafeFileName($this->file_name);
+			if ($this->file_name === '') {
+				$this->file_name = 'file';
+			}
+		}
 		$this->file_id = intval($this->file_id);
 		$this->file_version_id = intval($this->file_version_id);
 		$this->file_parent = intval($this->file_parent);
@@ -365,13 +371,13 @@ class CFile extends CDpObject
 			}
 
 			$body = $AppUI->_('Project') . ': ' . $project->project_name;
-			$body .= ("\n" . $AppUI->_('URL') . ': ' . DP_BASE_URL
+			$body .= ("\n" . $AppUI->_('URL') . ': ' . dPlinkBase()
 				. '/index.php?m=projects&a=view&project_id=' . $this->file_project);
 
 			$users = array();
 			if (intval($this->file_task) != 0) {
 				$body .= "\n\n" . $AppUI->_('Task') . ': ' . $task->task_name;
-				$body .= ("\n" . $AppUI->_('URL') . ': ' . DP_BASE_URL
+				$body .= ("\n" . $AppUI->_('URL') . ': ' . dPlinkBase()
 					. '/index.php?m=tasks&a=view&task_id=' . $this->file_task);
 				$body .= ("\n" . $AppUI->_('Description') . ': ' . "\n" . $task->task_description);
 
@@ -404,7 +410,7 @@ class CFile extends CDpObject
 			$body .= ("\n\nFile " . $this->file_name . ' was ' . $this->__message . ' by '
 				. $AppUI->user_first_name . ' ' . $AppUI->user_last_name);
 			if ($this->__message != 'deleted') {
-				$body .= ("\n" . $AppUI->_('URL') . ': ' . DP_BASE_URL
+				$body .= ("\n" . $AppUI->_('URL') . ': ' . dPlinkBase()
 					. '/fileviewer.php?file_id=' . $this->file_id);
 				$body .= "\n" . $AppUI->_('Description') . ':' . "\n" . $this->file_description;
 				if ($this->file_co_reason != '') {
@@ -467,13 +473,13 @@ class CFile extends CDpObject
 			}
 
 			$body = $AppUI->_('Project') . ': ' . $project->project_name;
-			$body .= ("\n" . $AppUI->_('URL') . ': ' . DP_BASE_URL
+			$body .= ("\n" . $AppUI->_('URL') . ': ' . dPlinkBase()
 				. '/index.php?m=projects&a=view&project_id=' . $this->file_project);
 
 			$users = array();
 			if (intval($this->file_task) != 0) {
 				$body .= "\n\n" . $AppUI->_('Task') . ': ' . $task->task_name;
-				$body .= ("\n" . $AppUI->_('URL') . ': ' . DP_BASE_URL
+				$body .= ("\n" . $AppUI->_('URL') . ': ' . dPlinkBase()
 					. '/index.php?m=tasks&a=view&task_id=' . $this->file_task);
 				$body .= "\n" . $AppUI->_('Description') . ":\n" . $task->task_description;
 				$this->_query->clear();
@@ -510,7 +516,7 @@ class CFile extends CDpObject
 			$body .= ("\n\nFile " . $this->file_name . ' was ' . $this->__message . ' by '
 				. $AppUI->user_first_name . ' ' . $AppUI->user_last_name);
 			if ($this->__message != 'deleted') {
-				$body .= ("\n" . $AppUI->_('URL') . ': ' . DP_BASE_URL
+				$body .= ("\n" . $AppUI->_('URL') . ': ' . dPlinkBase()
 					. '/fileviewer.php?file_id=' . $this->file_id);
 				$body .= "\n" . $AppUI->_('Description') . ":\n" . $this->file_description;
 				if ($this->file_co_reason != '') {

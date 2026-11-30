@@ -14,7 +14,9 @@ if (!dPinstallerAuthorised($_POST)) {
 }
 ######################################################################################################################
 
-$baseUrl = (isset($_SERVER['HTTPS']) && $_SERVER['HTTPS'] != 'off') ? 'https://' : 'http://';
+$baseUrl = (((isset($_SERVER['HTTPS']) && $_SERVER['HTTPS'] != 'off')
+  || (isset($_SERVER['HTTP_X_FORWARDED_PROTO']) && strtolower((string)$_SERVER['HTTP_X_FORWARDED_PROTO']) == 'https'))
+  ? 'https://' : 'http://');
 $baseUrl .= isset($_SERVER['HTTP_HOST']) ? $_SERVER['HTTP_HOST'] : getenv('HTTP_HOST');
 $baseUrl .= isset($_SERVER['SCRIPT_NAME']) ? dirname(dirname($_SERVER['SCRIPT_NAME'])) : dirname(dirname(getenv('SCRIPT_NAME')));
 
@@ -232,6 +234,15 @@ if ($dbc && ($do_db || $do_db_cfg)) {
     }
   } else {
     include_once DP_BASE_DIR . '/db/upgrade_permissions.php'; // Always required on install.
+  }
+
+  // The address e-mailed links start with: the one the installer was opened at, unless
+  // one is already set. It can be changed in System Configuration.
+  include_once DP_BASE_DIR . '/includes/main_functions.php';
+  $siteUrl = rtrim(str_replace('\\', '/', $baseUrl), '/');
+  if (dPvalidSiteUrl($siteUrl)) {
+    $db->Execute("UPDATE " . $dbprefix . "config SET config_value = " . $db->qstr($siteUrl)
+      . " WHERE config_name = 'site_url' AND config_value = ''");
   }
 
   dPmsg('Updating version information');

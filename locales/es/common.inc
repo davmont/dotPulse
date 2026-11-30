@@ -353,6 +353,7 @@
 "To choose a new password, open this link within one hour:"=>"Para elegir una nueva contraseña, abra este enlace en el plazo de una hora:",
 "If you did not ask for this, ignore this message. Your password has not been changed."=>"Si no lo ha solicitado, ignore este mensaje. Su contraseña no se ha cambiado.",
 "Password reset"=>"Restablecer contraseña",
+"Password reset by email is not set up on this site. Ask your administrator."=>"El restablecimiento de la contraseña por correo no está configurado en este sitio. Consulte a su administrador.",
 "Please enter a valid username and email address."=>"Introduzca un nombre de usuario y una dirección de correo electrónico válidos.",
 "If an account with that email exists, a password reset link has been sent."=>"Si existe una cuenta con ese correo electrónico, se ha enviado un enlace para restablecer la contraseña.",
 "Error initiating password reset."=>"Error al iniciar el restablecimiento de la contraseña.",

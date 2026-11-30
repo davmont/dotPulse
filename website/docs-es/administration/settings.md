@@ -30,6 +30,7 @@ tema, la moneda y la página que la gente ve tras el acceso.
 | --- | --- | --- |
 | **Nombre de Empresa** (`company_name`) | Aparece en la página de acceso y en la de contraseña olvidada. Cuando hay una **Dirección del remitente**, también es el nombre del remitente del correo que no tiene una persona detrás. | `My Company` |
 | **Título de la Página** (`page_title`) | El título de la pestaña del navegador, que también aparece en la página de acceso (*Título de la Página :: Login*). Las aplicaciones de autenticación lo muestran como nombre de la cuenta cuando se configura el inicio de sesión en dos pasos. | `dotPulse` |
+| **Dirección del sitio** (`site_url`) | La dirección con la que se abre dotPulse, por ejemplo `https://pm.example.com/dotpulse`. Los enlaces de los correos y de los mensajes de chat empiezan por ella. **Los correos para restablecer la contraseña solo se envían si está definida.** El instalador la rellena (si está vacía) con la dirección con la que lo abrió, así que revísela. | La pone el instalador |
 | **Dominio** (`site_domain`) | Sirve para formar la dirección `no-reply@<dominio>`: el remitente de los correos de restablecimiento de contraseña y de cualquier correo cuyo remitente no tenga una dirección válida (mientras **Dirección del remitente** esté vacía), y la dirección de respuesta en los demás casos. Use su propio dominio. | `example.com` |
 
 ### Idioma y aspecto { #language-and-appearance }

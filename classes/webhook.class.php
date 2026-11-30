@@ -275,7 +275,7 @@ class CWebhook
 			'label' => $label,
 			'title' => $hook['hook_name'],
 			'actor' => trim($AppUI->user_first_name . ' ' . $AppUI->user_last_name),
-			'url' => DP_BASE_URL . '/index.php?m=projects&a=view&project_id=' . (int)$hook['hook_project'],
+			'url' => dPlinkBase() . '/index.php?m=projects&a=view&project_id=' . (int)$hook['hook_project'],
 		)));
 		self::record($hook['hook_id'], $result['ok'] ? 'Sent' : 'Failed: ' . $result['error']);
 		return $result['ok'] ? null : $result['error'];
@@ -354,7 +354,7 @@ class CWebhook
 		return array(
 			'project' => $project['project_name'],
 			'title' => $row['title'],
-			'url' => DP_BASE_URL . '/index.php?' . $link,
+			'url' => dPlinkBase() . '/index.php?' . $link,
 		);
 	}
 

@@ -241,7 +241,7 @@ if (($msg = $obj->store())) {
 	
 	// Delete the existing (old) file in case of file replacement 
 	// (through addedit not through c/o-versions)
-	if (($file_id) && ($upload['size'] > 0)) {
+	if (($file_id) && !empty($upload['size'])) {
 		if (($oldObj->deleteFile())) {
 			$AppUI->setMsg('replaced', UI_MSG_OK, true);
 		} else {

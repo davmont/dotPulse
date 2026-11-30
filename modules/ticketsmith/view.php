@@ -92,7 +92,7 @@ if (@$type_toggle || @$priority_toggle || @$assignment_toggle) {
 	$message .= "Ticket ID: $ticket\n";
 	$message .= "Author   : $author\n";
 	$message .= "Subject  : $subject\n";
-	$message .= "View     : ".DP_BASE_URL."/?m=ticketsmith&amp;a=view&amp;ticket=$ticket\n";
+	$message .= "View     : ".dPlinkBase()."/?m=ticketsmith&amp;a=view&amp;ticket=$ticket\n";
 	$message .= "\n--$boundary\n";
 	$message .= "Content-disposition: inline\n";
 	$message .= "Content-type: text/html\n\n";
@@ -109,7 +109,7 @@ if (@$type_toggle || @$priority_toggle || @$assignment_toggle) {
 	$message .= "\n";
 	$message .= "<table border='0' cellpadding='4' cellspacing='1'>\n";
 	$message .= "	<tr>\n";
-	$message .= "	<td valign=top><img src=".DP_BASE_URL."/images/icons/ticketsmith.gif alt= border=0 width=42 height=42></td>\n";
+	$message .= "	<td valign=top><img src=".dPlinkBase()."/images/icons/ticketsmith.gif alt= border=0 width=42 height=42></td>\n";
 	$message .= "		<td nowrap='nowrap'><span class=title>".$AppUI->_('Trouble Ticket Management -')  . $change ."</span></td>\n";
 	$message .= "		<td valign=top align=right width=100%>&nbsp;</td>\n";
 	$message .= "	</tr>\n";
@@ -129,7 +129,7 @@ if (@$type_toggle || @$priority_toggle || @$assignment_toggle) {
 	$message .= "	</tr>\n";
 	$message .= "	<tr>\n";
 	$message .= "		<td bgcolor='white' nowrap='nowrap'><font face='arial,san-serif' size='2'>".$AppUI->_('View').":</font></td>\n";
-	$message .= "		<td bgcolor='white' nowrap='nowrap'><a href=\"".DP_BASE_URL."/index.php?m=ticketsmith&a=view&ticket=$ticket\"><font face=arial,sans-serif size='2'>".DP_BASE_URL."/index.php?m=ticketsmith&a=view&ticket=$ticket</font></a></td>\n";
+	$message .= "		<td bgcolor='white' nowrap='nowrap'><a href=\"".dPlinkBase()."/index.php?m=ticketsmith&a=view&ticket=$ticket\"><font face=arial,sans-serif size='2'>".dPlinkBase()."/index.php?m=ticketsmith&a=view&ticket=$ticket</font></a></td>\n";
 	$message .= "	</tr>\n";
 	$message .= "</table>\n";
 	$message .= "</body>\n";
@@ -156,7 +156,7 @@ if (@$type_toggle || @$priority_toggle || @$assignment_toggle) {
 			$message .= "Ticket ID: $ticket\n";
 			$message .= "Author   : $author\n";
 			$message .= "Subject  : $subject\n";
-			$message .= "View     : ".DP_BASE_URL."/index.php?m=ticketsmith&amp;a=view&amp;ticket=$ticket\n";
+			$message .= "View     : ".dPlinkBase()."/index.php?m=ticketsmith&amp;a=view&amp;ticket=$ticket\n";
 			$message .= "\n--$boundary\n";
 			$message .= "Content-disposition: inline\n";
 			$message .= "Content-type: text/html\n\n";
@@ -173,7 +173,7 @@ if (@$type_toggle || @$priority_toggle || @$assignment_toggle) {
 			$message .= "\n";
 			$message .= "<table border=0 cellpadding=4 cellspacing=1>\n";
 			$message .= "	<tr>\n";
-			$message .= "	<td valign=top><img src=".DP_BASE_URL."/images/icons/ticketsmith.gif alt= border=0 width=42 height=42></td>\n";
+			$message .= "	<td valign=top><img src=".dPlinkBase()."/images/icons/ticketsmith.gif alt= border=0 width=42 height=42></td>\n";
 			$message .= "		<td nowrap='nowrap'><span class=title>".$AppUI->_('Trouble Ticket Management')."</span></td>\n";
 			$message .= "		<td valign=top align=right width=100%>&nbsp;</td>\n";
 			$message .= "	</tr>\n";
@@ -196,7 +196,7 @@ if (@$type_toggle || @$priority_toggle || @$assignment_toggle) {
 			$message .= "	</tr>\n";
 			$message .= "	<tr>\n";
 			$message .= "		<td bgcolor='white' nowrap='nowrap'><font face='arial,san-serif' size='2'>".$AppUI->_('View').":</font></td>\n";
-			$message .= "		<td bgcolor='white' nowrap='nowrap'><a href=\"".DP_BASE_URL."/index.php?m=ticketsmith&a=view&ticket=$ticket\"><font face=arial,sans-serif size='2'>".DP_BASE_URL."/index.php?m=ticketsmith&a=view&ticket=$ticket</font></a></td>\n";
+			$message .= "		<td bgcolor='white' nowrap='nowrap'><a href=\"".dPlinkBase()."/index.php?m=ticketsmith&a=view&ticket=$ticket\"><font face=arial,sans-serif size='2'>".dPlinkBase()."/index.php?m=ticketsmith&a=view&ticket=$ticket</font></a></td>\n";
 			$message .= "	</tr>\n";
 			$message .= "</table>\n";
 			$message .= "</body>\n";

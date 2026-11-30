@@ -28,6 +28,7 @@ currency and the page people see after they log in.
 | --- | --- | --- |
 | **Company Name** (`company_name`) | Shown on the login page and on the forgotten password page. When a **Sender address** is set, it is also the sender name of mail that has no person behind it. | `My Company` |
 | **Page Title** (`page_title`) | The title of the browser tab, also shown on the login page (*Page Title :: Login*). Authenticator apps show it as the name of the account when people set up two-step login. | `dotPulse` |
+| **Site address** (`site_url`) | The address people open dotPulse with, for example `https://pm.example.com/dotpulse`. Links in email and chat messages start with it. **Password reset mails are only sent when it is set.** The installer fills it in with the address you opened it at (when empty), so check it. | Set by the installer |
 | **Site Domain** (`site_domain`) | Used to build the address `no-reply@<domain>`: the sender of password reset mails and of any mail whose sender has no valid address (while **Sender address** is empty), and the reply address otherwise. Use your own domain. | `example.com` |
 
 ### Language and appearance

@@ -189,7 +189,8 @@ as well.
 
 Each password change is written to the user's history and to the
 [audit log](audit-and-maintenance.md#audit-log). Users who forgot their password
-can reset it themselves with the forgotten-password link on the login page.
+can reset it themselves with the forgotten-password link on the login page,
+once the [Site address](settings.md#site) is set.
 
 ### Reset two-step login
 
