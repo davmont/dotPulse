@@ -140,6 +140,8 @@ dotPulse envía correo para restablecer contraseñas, asignar tareas, avisos y r
 - **Prefijo de Correo Electrónico**: el comienzo de cada asunto. Por defecto: *[dotPulse]*.
 - **Enviar recordatorios de tareas**, en **Recordatorios de tareas**, envía recordatorios de las tareas que vencen.
 
+Los enlaces de estos correos empiezan por la **Dirección del sitio** de **Administración del Sistema › General**. Revísela: sin ella no se envían los correos para restablecer la contraseña.
+
 Haga clic en **Guardar cambios**. Después escriba su dirección en **Enviar un correo de prueba a**, al final de la página, y haga clic en **Enviar**. Si falla, la página muestra el error del servidor de correo.
 
 ![La configuración del correo con el cuadro de correo de prueba](../img/gs-settings-mail.png){ .shot }

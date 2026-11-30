@@ -172,7 +172,7 @@ function notifyNewUser($address, $username, $logname) {
 
 An access account has been created for you in our ' . $product . ' project management system.
 
-You can access it here at ' . $dPconfig['base_url'] . '
+You can access it here at ' . dPlinkBase() . '
 
 Your username is: ' . $logname . '
 

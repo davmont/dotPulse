@@ -234,6 +234,15 @@ if ($dbc && ($do_db || $do_db_cfg)) {
     include_once DP_BASE_DIR . '/db/upgrade_permissions.php'; // Always required on install.
   }
 
+  // The address e-mailed links start with: the one the installer was opened at, unless
+  // one is already set. It can be changed in System Configuration.
+  include_once DP_BASE_DIR . '/includes/main_functions.php';
+  $siteUrl = rtrim(str_replace('\\', '/', $baseUrl), '/');
+  if (dPvalidSiteUrl($siteUrl)) {
+    $db->Execute("UPDATE " . $dbprefix . "config SET config_value = " . $db->qstr($siteUrl)
+      . " WHERE config_name = 'site_url' AND config_value = ''");
+  }
+
   dPmsg('Updating version information');
   // No matter what occurs we should update the database version in the dpversion table.
   if (empty($lastDBUpdate)) {

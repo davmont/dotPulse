@@ -809,6 +809,33 @@ function dPdownloadType($type)
 }
 
 /**
+ * The address of this site as set in System Configuration (site_url), without a trailing
+ * slash; '' when it is empty or not a web address.
+ */
+function dPsiteUrl()
+{
+	$url = rtrim(trim((string)dPgetConfig('site_url')), '/');
+	return dPvalidSiteUrl($url) ? $url : '';
+}
+
+/** Whether a string can be the site address: http(s), a host, optionally a port and a path. */
+function dPvalidSiteUrl($url)
+{
+	return (bool)preg_match('#^https?://(\[[0-9a-f:.]+\]|[^\s/\\\\?\#@:\[\]<>"\']+)(:\d{1,5})?(/[^\s\\\\?\#<>"\']*)?$#iD', (string)$url);
+}
+
+/**
+ * The start of the links dotPulse sends out (email, chat messages): the configured site
+ * address, or, while none is set, the address of the current request. The latter comes from
+ * the Host header, so nothing secret may be sent with it: see includes/sendpass.php.
+ */
+function dPlinkBase()
+{
+	$url = dPsiteUrl();
+	return $url !== '' ? $url : DP_BASE_URL;
+}
+
+/**
  * The department filter of the project lists: a department id, or company_<id> for a
  * whole company. Anything else becomes a department id (int), so the value can go into SQL.
  */

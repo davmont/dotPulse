@@ -153,6 +153,7 @@ Keep `includes/config.php` when you upgrade: it is not part of the code you down
 The [deployment security guide](https://github.com/davmont/dotPulse/blob/master/docs/deployment-security.md) has the details. In short:
 
 - **Web server rules.** On Apache, make sure `AllowOverride` lets the `.htaccess` files work. On nginx, copy the `deny` rules from the guide into your `server` block. Then check that requests for internal files are refused: the guide has a small script that requests `includes/config.php`, `vendor/autoload.php`, `files/` and others, and each must answer 403 or 404, never 200.
+- **Site address.** Check **System Admin › General › Site address**: the links in mails, password reset links included, start with it. The installer takes the address you opened it at, so correct it if you used `localhost` or an internal name.
 - **HTTPS.** Serve the site over HTTPS only.
 - **Remove `install/`** if you haven't yet.
 - **Two-step login.** Turn it on at least for administrators: **My Info**, then the **Two-step login** tab. The server's clock must be right (use NTP), because codes are only accepted within 30 seconds of the current time.
@@ -172,6 +173,7 @@ dotPulse queues task notifications, assignment mails, reminders and [chat notifi
 
 - The script runs from the command line only. Over HTTP it answers 404.
 - `--base-url` is required, so that the links in the mails work. Without it the script stops with exit status 2.
+- While **Site address** is set in System Admin, the links start with it instead.
 - If two runs overlap, the second one is skipped.
 
 Without this job, those mails and messages are never sent.

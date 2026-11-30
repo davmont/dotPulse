@@ -47,4 +47,21 @@ class SecurityInputTest extends TestCase {
         }
     }
 
+    function testSiteUrl() {
+        global $dPconfig;
+        foreach (array('https://pm.example', 'http://localhost/~ann/pm', 'http://127.0.0.1:8089', 'http://[::1]:80/x',
+                'https://pm.example/') as $url) {
+            $dPconfig['site_url'] = $url;
+            $this->assertEquals(rtrim($url, '/'), dPsiteUrl(), $url);
+            $this->assertEquals(rtrim($url, '/'), dPlinkBase(), $url);
+        }
+        foreach (array('', 'pm.example', 'javascript:alert(1)', 'https://pm.example/?x=1', 'https://pm.example#x',
+                'https://user@pm.example', "https://pm.example\nBcc: x", 'https://pm.example/a b', 'https://') as $url) {
+            $dPconfig['site_url'] = $url;
+            // Surrounding space is trimmed; a line break inside is refused.
+            $this->assertEquals('', dPsiteUrl(), var_export($url, true));
+            $this->assertEquals(DP_BASE_URL, dPlinkBase(), var_export($url, true));
+        }
+        unset($dPconfig['site_url']);
+    }
 }
