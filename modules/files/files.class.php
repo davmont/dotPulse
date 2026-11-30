@@ -121,6 +121,9 @@ class CFile extends CDpObject
 		// ensure the integrity of some variables
 		if ($this->file_name !== null) {
 			$this->file_name = dPsafeFileName($this->file_name);
+			if ($this->file_name === '') {
+				$this->file_name = 'file';
+			}
 		}
 		$this->file_id = intval($this->file_id);
 		$this->file_version_id = intval($this->file_version_id);

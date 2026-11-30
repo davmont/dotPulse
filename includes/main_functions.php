@@ -800,9 +800,10 @@ function dPattachmentHeader($name)
  */
 function dPdownloadType($type)
 {
-	$type = strtolower(trim(strtok((string)$type, ';')));
+	$parts = explode(';', (string)$type, 2);
+	$type = strtolower(trim($parts[0]));
 	if (!preg_match('#^[a-z0-9][a-z0-9.+-]*/[a-z0-9][a-z0-9.+-]*$#D', $type)
-			|| preg_match('#html|xml|svg|javascript|ecmascript#', $type)) {
+			|| preg_match('#html|xml|svg|xsl|javascript|ecmascript#', $type)) {
 		return 'application/octet-stream';
 	}
 	return $type;
