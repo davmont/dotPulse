@@ -21,4 +21,30 @@ class SecurityInputTest extends TestCase {
         $this->assertEquals('', dPidList(''));
     }
 
+    function testFileNameHasNoControlCharacters() {
+        $this->assertEquals('ab.html', dPsafeFileName("a\r\nb\0.ht\tml\x7f"));
+        $this->assertEquals("Informe año.pdf", dPsafeFileName("Informe año.pdf"));
+    }
+
+    function testAttachmentHeader() {
+        $this->assertEquals('Content-Disposition: attachment; filename="ab.html"; filename*=UTF-8\'\'ab.html',
+            dPattachmentHeader("a\nb.html"));
+        $this->assertEquals('Content-Disposition: attachment; filename="a_b_ _.txt"; filename*=UTF-8\'\'a%22b%5C%20%C3%B1.txt',
+            dPattachmentHeader("a\"b\\ ñ.txt"));
+        // A name stored in Latin-1.
+        $this->assertEquals('Content-Disposition: attachment; filename="_.txt"; filename*=UTF-8\'\'%C3%B1.txt',
+            dPattachmentHeader("\xf1.txt"));
+        $this->assertEquals('Content-Disposition: attachment; filename="file"; filename*=UTF-8\'\'file',
+            dPattachmentHeader("\r\n"));
+    }
+
+    function testDownloadTypes() {
+        $this->assertEquals('application/pdf', dPdownloadType('application/pdf'));
+        $this->assertEquals('text/plain', dPdownloadType('Text/Plain; charset=utf-8'));
+        foreach (array('text/html', 'TEXT/HTML; charset=x', 'application/xhtml+xml', 'image/svg+xml', 'text/xml',
+                'text/javascript', "text/plain\r\nX: y", '', 'nonsense', null) as $type) {
+            $this->assertEquals('application/octet-stream', dPdownloadType($type), var_export($type, true));
+        }
+    }
+
 }

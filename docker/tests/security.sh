@@ -44,5 +44,22 @@ curl -s -c "$W" -b "$W" -o /dev/null "$U?m=ticketsmith&a=comment&ticket=$N" --da
 check "comment keeps the name as written" "$(db -e "SELECT author LIKE '%O''Brien''+SLEEP(0)+'' <%' FROM dotp_tickets WHERE parent=$N")" "1"
 db -e "UPDATE dotp_contacts SET contact_last_name='${NAME//\'/\'\'}' WHERE contact_id=$CID; DELETE FROM dotp_tickets WHERE ticket=$N OR parent=$N"
 
+# 3. A line break in a file name: not stored, and a stored one is still downloaded.
+T=$(token "$A" m=files)
+H=$OUT/sec-file.html
+echo '<script>document.title="ran"</script>' > "$H"
+curl -s -b "$A" -o /dev/null "$U?m=files" -F dosql=do_file_aed -F "csrf_token=$T" -F file_id=0 -F file_project=0 -F "formfile=@$H;filename=secfile.html"
+F=$(db -e "SELECT MAX(file_id) FROM dotp_files WHERE file_name='secfile.html'")
+check "file uploaded" "$([ "$F" -gt 0 ] 2>/dev/null && echo yes)" "yes"
+curl -s -b "$A" -o /dev/null "$U?m=files" --data "dosql=do_file_aed&csrf_token=$T&file_id=$F&file_project=0" --data-urlencode $'file_name=sec\r\nfile.html'
+check "line break removed on save" "$(db -e "SELECT file_name FROM dotp_files WHERE file_id=$F")" "secfile.html"
+db -e "UPDATE dotp_files SET file_name=CONCAT('sec', CHAR(10), 'file.html'), file_type='text/html' WHERE file_id=$F"
+D=$(curl -s -b "$W" -D - -o /dev/null "$BASE/fileviewer.php?file_id=$F" | tr -d '\r')
+check "sent as an attachment" "$(grep -ci '^content-disposition: attachment; filename="secfile.html"' <<<"$D")" "1"
+check "HTML sent as binary data" "$(grep -ci '^content-type: application/octet-stream' <<<"$D")" "1"
+check "sandboxed" "$(grep -ci "^content-security-policy: default-src 'none'; sandbox" <<<"$D")" "1"
+curl -s -b "$A" -o /dev/null "$U?m=files" --data "dosql=do_file_aed&csrf_token=$T&file_id=$F&file_project=0&del=1"
+rm -f "$H"
+
 log_check security || fail=1
 exit $fail

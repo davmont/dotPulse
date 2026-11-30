@@ -538,6 +538,43 @@ function dPidList($value)
 	return implode(',', $ids);
 }
 
+/** A file name without control characters (a line break in one breaks HTTP headers). */
+function dPsafeFileName($name)
+{
+	return preg_replace('/[\x00-\x1F\x7F]+/', '', (string)$name);
+}
+
+/**
+ * The Content-Disposition header of a download. It is valid whatever the name holds, so
+ * PHP never drops it (which would show the file in the browser instead of saving it).
+ */
+function dPattachmentHeader($name)
+{
+	$name = dPsafeFileName($name);
+	if ($name === '') {
+		$name = 'file';
+	}
+	if (!mb_check_encoding($name, 'UTF-8')) {
+		$name = mb_convert_encoding($name, 'UTF-8', 'ISO-8859-1');
+	}
+	$ascii = preg_replace('/[^\x20-\x7E]|["\\\\]/u', '_', $name);
+	return 'Content-Disposition: attachment; filename="' . $ascii . '"; filename*=UTF-8\'\'' . rawurlencode($name);
+}
+
+/**
+ * The content type a stored file is sent with: types a browser would run scripts in
+ * (HTML, SVG and other XML) and anything malformed are sent as unknown binary data.
+ */
+function dPdownloadType($type)
+{
+	$type = strtolower(trim(strtok((string)$type, ';')));
+	if (!preg_match('#^[a-z0-9][a-z0-9.+-]*/[a-z0-9][a-z0-9.+-]*$#D', $type)
+			|| preg_match('#html|xml|svg|javascript|ecmascript#', $type)) {
+		return 'application/octet-stream';
+	}
+	return $type;
+}
+
 /**
  * The department filter of the project lists: a department id, or company_<id> for a
  * whole company. Anything else becomes a department id (int), so the value can go into SQL.

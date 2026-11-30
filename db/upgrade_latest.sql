@@ -171,3 +171,7 @@ UPDATE `%dbprefix%user_preferences` SET `pref_value` = 'dotpulse' WHERE `pref_us
 UPDATE `%dbprefix%config` SET `config_value` = 'sql' WHERE `config_name` = 'auth_method' AND `config_value` = 'pn';
 DELETE FROM `%dbprefix%config_list` WHERE `config_list_name` = 'pn' AND `config_id` IN (SELECT `config_id` FROM (SELECT `config_id` FROM `%dbprefix%config` WHERE `config_name` = 'auth_method') a);
 DELETE FROM `%dbprefix%config` WHERE `config_name` = 'postnuke_allow_login';
+
+# 20261106
+# File names without line breaks or other control characters (a name with one was served inline)
+UPDATE `%dbprefix%files` SET `file_name` = REPLACE(REPLACE(REPLACE(REPLACE(`file_name`, CHAR(13), ''), CHAR(10), ''), CHAR(9), ''), CHAR(0), '');

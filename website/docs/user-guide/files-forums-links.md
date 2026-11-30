@@ -12,6 +12,8 @@ The tabs sort the files by category: **All Files**, then one tab per category (*
 
 Each row shows the file name (click it to download), its description, version, category, folder, task, owner, size, type and date. Files with older versions show the number of versions in brackets next to the version; click it to list them.
 
+A click always saves the file rather than showing it in the browser. Web pages and SVG images are sent as plain binary files, so open them from where you saved them.
+
 You also find files on a project's **Files** tab and on a task's **Files** tab.
 
 ### Upload a file
