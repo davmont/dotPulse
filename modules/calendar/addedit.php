@@ -38,8 +38,9 @@ $users = $perms->getPermittedUsers('calendar');
 // Load the assignees
 $assigned = array();
 if ($is_clash) {
-	$assignee_list = $_SESSION['add_event_attendees'];
-	if (isset($assignee_list) && $assignee_list) {
+	$assignee_list = isset($_SESSION['add_event_attendees'])
+		? dPidList($_SESSION['add_event_attendees']) : '';
+	if ($assignee_list !== '') {
 		$q  = new DBQuery;
 		$q->addTable('users', 'u');
 		$q->addTable('contacts', 'con');

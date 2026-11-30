@@ -43,7 +43,8 @@ if (dPgetParam($_POST, 'clash_action') !== null) {
 	$_SESSION['add_event_post'] = get_object_vars($obj);
 	$_SESSION['add_event_clash'] = implode(',', array_keys($clash));
 	$_SESSION['add_event_caller'] = $last_a;
-	$_SESSION['add_event_attendees'] = dPgetParam($_POST, 'event_assigned');
+	// The list goes back into SQL (clash_process(), addedit.php): ids only.
+	$_SESSION['add_event_attendees'] = dPidList(dPgetParam($_POST, 'event_assigned'));
 	$_SESSION['add_event_mail'] = dPgetParam($_POST, 'mail_invited', 'off');
 	
 	echo '<table width="100%" summary="Attendee Clash" class="std"><tr><td><b>' . $AppUI->_('clashEvent') . '</b></td></tr>';
@@ -229,7 +230,7 @@ function clash_process() {
 	$original_event_start = $obj->event_start_date;
 	$original_event_end = $obj->event_end_date;
 	
-	$user_list = implode(',', $users);
+	$user_list = dPidList($users);
 	
 	// Now we grab the events, in date order, and compare against the
 	// required start and end times.
