@@ -300,11 +300,11 @@ if (count($allowedProjects)) {
 
 //
 $obj = new CTask;
-$allowedTasks = $obj->getAllowedSQL($AppUI->user_id, 'task_id');
+$allowedTasks = $obj->getAllowedSQL($AppUI->user_id, 'tsk.task_id');
 if (count($allowedTasks)) {
 	$where .= ' AND ' . implode(' AND ', $allowedTasks);
 }
-$allowedChildrenTasks = $obj->getAllowedSQL($AppUI->user_id, 'task_parent');
+$allowedChildrenTasks = $obj->getAllowedSQL($AppUI->user_id, 'tsk.task_parent');
 if (count($allowedChildrenTasks)) {
 	$where .= ' AND ' . implode(' AND ', $allowedChildrenTasks);
 }
