@@ -12,6 +12,8 @@ Las pestañas ordenan los ficheros por categoría: **Todos los Ficheros** y desp
 
 Cada fila muestra el nombre del fichero (haga clic en él para descargarlo), su descripción, versión, categoría, directorio, tarea, propietario, tamaño, tipo y fecha. Los ficheros con versiones anteriores muestran el número de versiones entre paréntesis junto a la versión; haga clic en él para verlas.
 
+Al hacer clic, el fichero siempre se guarda en lugar de mostrarse en el navegador. Las páginas web y las imágenes SVG se envían como ficheros binarios sin tipo, así que ábralas desde donde las haya guardado.
+
 También encontrará ficheros en la pestaña **Ficheros** de un proyecto y en la pestaña **Ficheros** de una tarea.
 
 ### Subir un fichero { #upload-a-file }

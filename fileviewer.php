@@ -211,9 +211,11 @@ if ($file_id) {
     header('Pragma: ');
     header('Cache-Control: public');
 	header('Content-length: '.$file['file_size']);
-	header('Content-type: '.$file['file_type']);
+	header('Content-type: '.dPdownloadType($file['file_type']));
 	header('Content-transfer-encoding: 8bit');
-	header('Content-disposition: attachment; filename="'.$file['file_name'].'"');
+	header(dPattachmentHeader($file['file_name']));
+	// Uploaded content is never a page of this site, even if a browser displays it.
+	header("Content-Security-Policy: default-src 'none'; sandbox");
 
 	// read and output the file in chunks to bypass limiting settings in php.ini
 	$handle = fopen($fname, 'rb');

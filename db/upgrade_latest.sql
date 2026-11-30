@@ -208,3 +208,7 @@ CREATE TABLE IF NOT EXISTS `%dbprefix%project_webhooks` (
   PRIMARY KEY (hook_id),
   KEY idx_hook_project (hook_project)
 );
+
+# 20261130
+# File names without line breaks or other control characters (a name with one was served inline)
+UPDATE `%dbprefix%files` SET `file_name` = REPLACE(REPLACE(REPLACE(REPLACE(`file_name`, CHAR(13), ''), CHAR(10), ''), CHAR(9), ''), CHAR(0), '');
