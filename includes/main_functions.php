@@ -520,6 +520,25 @@ function dPgetIntParam(&$arr, $name, $def = 0)
 }
 
 /**
+ * A comma-separated list of ids (or an array of them) as the same list holding only
+ * positive integers, so it can go into SQL: "2,3". Anything else is left out.
+ */
+function dPidList($value)
+{
+	if (!is_array($value)) {
+		$value = explode(',', (string)$value);
+	}
+	$ids = array();
+	foreach ($value as $id) {
+		$id = is_scalar($id) ? (int)$id : 0;
+		if ($id > 0) {
+			$ids[$id] = $id;
+		}
+	}
+	return implode(',', $ids);
+}
+
+/**
  * The department filter of the project lists: a department id, or company_<id> for a
  * whole company. Anything else becomes a department id (int), so the value can go into SQL.
  */
