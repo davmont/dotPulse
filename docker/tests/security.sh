@@ -63,6 +63,17 @@ rm -f "$H"
 
 # 4. The reset link starts with the configured address, whatever Host the request names.
 SITE=$(db -e "SELECT config_value FROM dotp_config WHERE config_name='site_url'")
+MAIL_TRANSPORT=$(db -e "SELECT config_value FROM dotp_config WHERE config_name='mail_transport'")
+MAIL_DEFER=$(db -e "SELECT config_value FROM dotp_config WHERE config_name='mail_defer'")
+cleanup() {
+	db -e "UPDATE dotp_config SET config_value='${SITE//\'/\'\'}' WHERE config_name='site_url';
+		UPDATE dotp_config SET config_value='${MAIL_TRANSPORT//\'/\'\'}' WHERE config_name='mail_transport';
+		UPDATE dotp_config SET config_value='${MAIL_DEFER//\'/\'\'}' WHERE config_name='mail_defer'"
+	dc exec -T -u 0 web sh -c 'rm -f /usr/sbin/sendmail /tmp/sec-mail.out'
+	[ -n "${H:-}" ] && rm -f "$H"
+	clear_limits
+}
+trap cleanup EXIT
 # The web container has no sendmail: a stub collects the messages.
 dc exec -T -u 0 web sh -c 'printf "#!/bin/sh\ncat >> /tmp/sec-mail.out\n" > /usr/sbin/sendmail; chmod 755 /usr/sbin/sendmail; rm -f /tmp/sec-mail.out'
 reset() { # request a reset for the worker with a forged Host header
@@ -85,9 +96,6 @@ clear_limits
 reset
 check "no site address: no token" "$(db -e "SELECT user_reset_token IS NULL FROM dotp_users WHERE user_id=$WID")" "1"
 check "no site address: no mail" "$(dc exec -T web sh -c 'cat /tmp/sec-mail.out 2>/dev/null' | wc -c)" "0"
-db -e "UPDATE dotp_config SET config_value='$SITE' WHERE config_name='site_url'"
-dc exec -T -u 0 web sh -c 'rm -f /usr/sbin/sendmail /tmp/sec-mail.out'
-clear_limits
 
 # The refused reset is logged on purpose.
 log_since | grep -v 'password reset not sent' | grep -E "$LOG_PROBLEM" && { echo "FAIL  problems in the PHP log"; fail=1; }

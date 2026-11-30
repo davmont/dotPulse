@@ -42,7 +42,7 @@ class SecurityInputTest extends TestCase {
         $this->assertEquals('application/pdf', dPdownloadType('application/pdf'));
         $this->assertEquals('text/plain', dPdownloadType('Text/Plain; charset=utf-8'));
         foreach (array('text/html', 'TEXT/HTML; charset=x', 'application/xhtml+xml', 'image/svg+xml', 'text/xml',
-                'text/javascript', "text/plain\r\nX: y", '', 'nonsense', null) as $type) {
+                'text/xsl', 'text/javascript', ';text/plain', "text/plain\r\nX: y", '', 'nonsense', null) as $type) {
             $this->assertEquals('application/octet-stream', dPdownloadType($type), var_export($type, true));
         }
     }
