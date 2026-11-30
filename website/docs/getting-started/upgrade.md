@@ -42,6 +42,11 @@ Open the `install/` folder of your site in a browser, for example `https://pm.ex
 
 Then **remove the `install/` directory** again, or deny access to it.
 
+If a database change fails, the installer shows the error, stops at that
+change and does not record it. Correct the cause (for example, rights of the
+database user or a full disk) and run the upgrade again: it continues from
+there, and accepts what the first run already changed.
+
 !!! note
     Some releases have no database changes. Run the installer anyway: it records the new version.
 

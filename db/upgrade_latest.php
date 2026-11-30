@@ -3,7 +3,9 @@
 if (!defined('DP_BASE_DIR')) {
 	die('You should not access this file directly. Instead, run the Installer in install/index.php.');
 }
-include_once DP_BASE_DIR.'/includes/config.php';
+if (!defined('DP_INSTALLER') && is_file(DP_BASE_DIR.'/includes/config.php')) {
+	include_once DP_BASE_DIR.'/includes/config.php';
+}
 include_once DP_BASE_DIR.'/includes/main_functions.php';
 require_once DP_BASE_DIR.'/includes/db_adodb.php';
 include_once DP_BASE_DIR.'/includes/db_connect.php';
@@ -34,13 +36,18 @@ function dPupgrade($from_version, $to_version, $last_updated) {
 	if (empty($last_updated) || empty($from_version)) {
 		$last_updated = '00000000';
 	}
+	if (strcmp((string)$last_updated, $latest_update) >= 0) {
+		return $last_updated;
+	}
 
 	$dbprefix = dPgetConfig('dbprefix','');
 	$perms = new dPacl;
 	
 	// Place the upgrade code here, depending on the last_updated date.
 	// DO NOT REMOVE PREVIOUS VERSION CODE!!!
-	switch ($last_updated) {
+	// A date with no case of its own (a new installation records 20120906) runs from the
+	// first newer one; it used to run nothing.
+	switch (dPupgradeStep($last_updated)) {
 		case '00000000':
 			$sql = 'SELECT project_id, project_departments, project_contacts FROM ' . $dbprefix.'projects';
 			$projects = db_loadList($sql);

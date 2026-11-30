@@ -76,8 +76,9 @@ if (!empty($db)) {
   $dbc = false;
 }
 
-if ('mysql' == $dbtype) {
-  // Quick hack to ensure MySQL behaves itself (#2323)
+if ($dbc) {
+  // As includes/db_connect.php does: MySQL's strict defaults refuse the schema's zero
+  // dates and other things dotPulse writes.
   $db->Execute("SET sql_mode := ''");
 }
 
@@ -182,7 +183,7 @@ if ($dbc && ($do_db || $do_db_cfg)) {
       // Per-release scripts (db/upgrade_<from>_to_<to>.sql), for the versions on the path.
       $from_key = array_search($last_version, $versionPath);
       $to_key = array_search($current_version, $versionPath);
-      for ($i = $from_key; $from_key !== false && $to_key !== false && $i < $to_key; $i++) {
+      for ($i = $from_key; !$dbErr && $from_key !== false && $to_key !== false && $i < $to_key; $i++) {
         $from_version = str_replace(array('.', '-'), '', $versionPath[$i]);
         $to_version = str_replace(array('.', '-'), '', $versionPath[$i + 1]);
         $file = DP_BASE_DIR . "/db/upgrade_{$from_version}_to_{$to_version}.sql";
@@ -194,7 +195,7 @@ if ($dbc && ($do_db || $do_db_cfg)) {
     }
     // The date-stamped changes not applied yet, whatever the version jump. This only ran when
     // the code version was unchanged, so a new version (2.3.1 -> 3.0.0) skipped all of them.
-    if (file_exists(DP_BASE_DIR . '/db/upgrade_latest.sql')) {
+    if (!$dbErr && file_exists(DP_BASE_DIR . '/db/upgrade_latest.sql')) {
       InstallLoadSql(DP_BASE_DIR . '/db/upgrade_latest.sql', $db_version['last_db_update']);
     }
   } else {
@@ -209,10 +210,15 @@ if ($dbc && ($do_db || $do_db_cfg)) {
       $lastDBUpdate = max($lastDBUpdate, max($stamps[1]));
     }
     $code_updated = $new_version['last_code_update'];
+    if (preg_match('/\$latest_update\s*=\s*[\'"](\d{8})[\'"]/', (string)@file_get_contents(DP_BASE_DIR . '/db/upgrade_latest.php'), $m)) {
+      $code_updated = max($code_updated, $m[1]);
+    }
   }
 
+  // An upgrade's statements are checked one by one in InstallLoadSql(), which accepts
+  // some errors; the last one must not count again here.
   $dbError = $db->ErrorNo();
-  if ($dbError <> 0 && $dbError <> 1007) {
+  if ($mode == 'install' && $dbError <> 0 && $dbError <> 1007) {
     $dbErr = true;
     $dbMsg .= 'A Database Error occurred. Database has probably not been populated completely!<br>' . $db->ErrorMsg() . '<br>';
   }
@@ -222,7 +228,11 @@ if ($dbc && ($do_db || $do_db_cfg)) {
     $dbMsg = 'Database successfully setup<br>';
   }
 
-  if ($mode == 'upgrade') {
+  // After a failed database change: the data changes wait for the next run too.
+  if ($mode == 'upgrade' && $dbErr) {
+    $code_updated = $db_version['last_code_update'];
+    $current_version = $db_version['code_version'];
+  } else if ($mode == 'upgrade') {
     dPmsg('Applying data modifications');
     // Check for an upgrade script and run it if necessary.
     // Note we don't need to run individual version files any more
@@ -247,7 +257,7 @@ if ($dbc && ($do_db || $do_db_cfg)) {
 
   dPmsg('Updating version information');
   // No matter what occurs we should update the database version in the dpversion table.
-  if (empty($lastDBUpdate)) {
+  if (empty($lastDBUpdate) && !($mode == 'upgrade' && $dbErr)) {
     $lastDBUpdate = $code_updated;
   }
   $sql = "UPDATE " . $dbprefix . "dpversion
@@ -293,7 +303,9 @@ $config = trim($config);
 
 if ($do_cfg || $do_db_cfg) {
   if ((is_writable('../includes/config.php') || !is_file('../includes/config.php')) && ($fp = fopen('../includes/config.php', 'w'))) {
-    fputs($fp, $config, mb_strlen($config));
+    // No length argument: counted in characters, it cut the file off after a name or
+    // password with letters outside ASCII.
+    fputs($fp, $config);
     fclose($fp);
     $cFileMsg = 'Config file written successfully' . "\n";
   } else {
@@ -321,7 +333,7 @@ if ($do_cfg || $do_db_cfg) {
 		<?php if (($do_cfg || $do_db_cfg) && $cFileErr) { ?>
 			<div style="margin-top: 20px; border: 1px dashed #ccc; padding: 16px; background-color: #fafafa;">
 				<p style="font-size: 13px; color: #666; margin-bottom: 12px;">Automatic writing failed. Please manually create <code>./includes/config.php</code> and paste the following content:</p>
-				<textarea class="text" style="width: 100%; height: 200px; font-family: monospace; font-size: 12px;"><?php echo $msg.$config; ?></textarea>
+				<textarea class="text" style="width: 100%; height: 200px; font-family: monospace; font-size: 12px;"><?php echo htmlspecialchars($config); ?></textarea>
 			</div>
 		<?php } ?>
 	</div>
