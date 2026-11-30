@@ -656,6 +656,7 @@ INSERT INTO %dbprefix%config VALUES (0, 'host_style', 'dotpulse', '', 'text');
 INSERT INTO %dbprefix%config VALUES (0, 'company_name', 'My Company', '', 'text');
 INSERT INTO %dbprefix%config VALUES (0, 'page_title', 'dotPulse', '', 'text');
 INSERT INTO %dbprefix%config VALUES (0, 'site_domain', 'example.com', '', 'text');
+INSERT INTO %dbprefix%config VALUES (0, 'site_url', '', '', 'text');
 INSERT INTO %dbprefix%config VALUES (0, 'email_prefix', '[dotPulse]', '', 'text');
 INSERT INTO %dbprefix%config VALUES (0, 'admin_username', 'admin', '', 'text');
 INSERT INTO %dbprefix%config VALUES (0, 'username_min_len', '4', '', 'text');

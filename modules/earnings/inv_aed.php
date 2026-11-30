@@ -334,7 +334,7 @@ if (isset( $_POST['inv_dosql'] ) ) {
 				$message .= "Comments: " . stripslashes($_POST['earning_comments']) . "\n";
 				$message .= "Submittal Comments: " . stripslashes($_POST['earning_submitted_comment']) . "\n\n";
 				$message .= "You can review and process this request by clicking the following link:\n";
-				$message .= "\t" . $dPconfig['base_url'] . "/index.php?m=earnings&a=view&earning_id=" . $_POST['earning_id'] . "\n\n";
+				$message .= "\t" . dPlinkBase() . "/index.php?m=earnings&a=view&earning_id=" . $_POST['earning_id'] . "\n\n";
 				$message .= "Thanks.\n\n";
 				$notifyMail->Body( $message );
 				//$notifyMail->Cc("");
@@ -353,7 +353,7 @@ if (isset( $_POST['inv_dosql'] ) ) {
 				$message .= "Submittal Comments: " . stripslashes($_POST['earning_submitted_comment']) . "\n";
 				$message .= "Approval Comments: " . stripslashes($_POST['earning_approved_comment']) . "\n\n";
 				$message .= "You can review the pay request by clicking the following link:\n";
-				$message .= "\t" . $dPconfig['base_url'] . "/index.php?m=earnings&a=view&earning_id=" . $_POST['earning_id'] . "\n\n";
+				$message .= "\t" . dPlinkBase() . "/index.php?m=earnings&a=view&earning_id=" . $_POST['earning_id'] . "\n\n";
 				$message .= "Thanks.\n\n";
 				$notifyMail->Body( $message );
 				//$notifyMail->Cc("");
@@ -375,7 +375,7 @@ if (isset( $_POST['inv_dosql'] ) ) {
 				$message .= "Submittal Comments: " . stripslashes($_POST['earning_submitted_comment']) . "\n";
 				$message .= "Approval Comments: " . stripslashes($_POST['earning_approved_comment']) . "\n\n";
 				$message .= "You can review and/or resubmit the pay request by clicking the following link:\n";
-				$message .= "\t" . $dPconfig['base_url'] . "/index.php?m=earnings&a=view&earning_id=" . $_POST['earning_id'] . "\n\n";
+				$message .= "\t" . dPlinkBase() . "/index.php?m=earnings&a=view&earning_id=" . $_POST['earning_id'] . "\n\n";
 				$message .= "Thanks.\n\n";
 				$notifyMail->Body( $message );
 				//$notifyMail->Cc("");

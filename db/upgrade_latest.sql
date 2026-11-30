@@ -173,5 +173,9 @@ DELETE FROM `%dbprefix%config_list` WHERE `config_list_name` = 'pn' AND `config_
 DELETE FROM `%dbprefix%config` WHERE `config_name` = 'postnuke_allow_login';
 
 # 20261106
-# File names without line breaks or other control characters (a name with one was served inline)
+# The site address e-mailed links start with (the installer fills it in), and file names
+# without line breaks or other control characters (a name with one was served inline)
+INSERT INTO `%dbprefix%config` (`config_name`, `config_value`, `config_group`, `config_type`)
+  SELECT 'site_url', '', '', 'text' FROM DUAL
+  WHERE NOT EXISTS (SELECT 1 FROM `%dbprefix%config` WHERE `config_name` = 'site_url');
 UPDATE `%dbprefix%files` SET `file_name` = REPLACE(REPLACE(REPLACE(REPLACE(`file_name`, CHAR(13), ''), CHAR(10), ''), CHAR(9), ''), CHAR(0), '');

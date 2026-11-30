@@ -61,5 +61,34 @@ check "sandboxed" "$(grep -ci "^content-security-policy: default-src 'none'; san
 curl -s -b "$A" -o /dev/null "$U?m=files" --data "dosql=do_file_aed&csrf_token=$T&file_id=$F&file_project=0&del=1"
 rm -f "$H"
 
-log_check security || fail=1
+# 4. The reset link starts with the configured address, whatever Host the request names.
+SITE=$(db -e "SELECT config_value FROM dotp_config WHERE config_name='site_url'")
+# The web container has no sendmail: a stub collects the messages.
+dc exec -T -u 0 web sh -c 'printf "#!/bin/sh\ncat >> /tmp/sec-mail.out\n" > /usr/sbin/sendmail; chmod 755 /usr/sbin/sendmail; rm -f /tmp/sec-mail.out'
+reset() { # request a reset for the worker with a forged Host header
+	local J=$OUT/sec-anon.jar T
+	rm -f "$J"; curl -s -c "$J" -b "$J" -o /dev/null "$U"
+	T=$(curl -s -c "$J" -b "$J" "$U?lostpass=1" | grep -o 'name="csrf_token" value="[0-9a-f]*"' | head -1 | sed 's/.*value="//;s/"//')
+	curl -s -c "$J" -b "$J" -o /dev/null -H 'Host: evil.example' "$U" --data "lostpass=1&sendpass=1&checkusername=worker&checkemail=worker@example.com&csrf_token=$T"
+}
+db -e "UPDATE dotp_config SET config_value='https://pm.example/dp' WHERE config_name='site_url';
+	UPDATE dotp_config SET config_value='php' WHERE config_name='mail_transport';
+	UPDATE dotp_config SET config_value='false' WHERE config_name='mail_defer'"
+reset
+M=$(dc exec -T web sh -c 'cat /tmp/sec-mail.out 2>/dev/null' | tr -d '\r' | sed -e ':a' -e '/=$/{N;s/=\n//;ba' -e '}')
+check "reset link uses the site address" "$(grep -c 'https://pm.example/dp/index.php?resetpass' <<<"$M")" "1"
+check "nothing points at the forged host" "$(grep -c 'evil.example/' <<<"$M")" "0"
+db -e "UPDATE dotp_users SET user_reset_token=NULL, user_reset_expiry=NULL WHERE user_id=$WID;
+	UPDATE dotp_config SET config_value='' WHERE config_name='site_url'"
+dc exec -T -u 0 web sh -c 'rm -f /tmp/sec-mail.out'
+clear_limits
+reset
+check "no site address: no token" "$(db -e "SELECT user_reset_token IS NULL FROM dotp_users WHERE user_id=$WID")" "1"
+check "no site address: no mail" "$(dc exec -T web sh -c 'cat /tmp/sec-mail.out 2>/dev/null' | wc -c)" "0"
+db -e "UPDATE dotp_config SET config_value='$SITE' WHERE config_name='site_url'"
+dc exec -T -u 0 web sh -c 'rm -f /usr/sbin/sendmail /tmp/sec-mail.out'
+clear_limits
+
+# The refused reset is logged on purpose.
+log_since | grep -v 'password reset not sent' | grep -E "$LOG_PROBLEM" && { echo "FAIL  problems in the PHP log"; fail=1; }
 exit $fail

@@ -400,7 +400,7 @@ function notify($type, $log_msg, $email_list=null) {
 	if ($dPconfig['base_url'] == "http://127.0.0.1") {
 		$curUrlBase = $HELPDESK_CONFIG['notification_cron_url'];;
 	} else {
-		$curUrlBase = $dPconfig['base_url'];
+		$curUrlBase = dPlinkBase();
 	}
 	// End of basic information build, link and item summary are added below
 

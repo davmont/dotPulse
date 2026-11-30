@@ -140,6 +140,8 @@ dotPulse sends mail for password resets, task assignments, notifications and rem
 - **Email Prefix**: the start of every subject line. Default: *[dotPulse]*.
 - **Send Task Reminders**, in **Task reminders**, mails reminders about tasks that are due.
 
+The links in these mails start with the **Site address** in **System Admin › General**. Check it: without it, password reset mails are not sent.
+
 Click **Save changes**. Then enter your address in **Send a test email to** at the bottom of the page and click **Send**. If it fails, the page shows the mail server's error.
 
 ![The email settings with the test email box](../img/gs-settings-mail.png){ .shot }
