@@ -24,6 +24,7 @@ if (!(defined('DP_BASE_DIR'))) {
 }
 
 require_once DP_BASE_DIR . "/lib/adodb/adodb.inc.php";
+require_once DP_BASE_DIR . '/classes/requestcache.class.php';
 
 define('QUERY_STYLE_ASSOC', ADODB_FETCH_ASSOC);
 define('QUERY_STYLE_NUM', ADODB_FETCH_NUM);
@@ -716,6 +717,7 @@ class DBQuery
 					$this->_query_id = $db->Execute($q, $this->params);
 				}
 			}
+			dPrequestCache::note($q);
 
 			if (!$this->_query_id) {
 				$error = $db->ErrorMsg();

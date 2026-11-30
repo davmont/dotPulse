@@ -158,6 +158,17 @@ function getPermission($mod, $perm, $item_id = 0)
 {
 	global $AppUI;
 	$item_id = intval($item_id);
+	// Lists ask the same questions for every row.
+	$key = "permission {$AppUI->user_id} $mod $perm $item_id";
+	return dPrequestCache::remember(dPrequestCache::DATA, $key, function () use ($mod, $perm, $item_id) {
+		return dPcheckPermission($mod, $perm, $item_id);
+	});
+}
+
+/** The check behind getPermission(). */
+function dPcheckPermission($mod, $perm, $item_id)
+{
+	global $AppUI;
 	$perms =& $AppUI->acl();
 
 	// First check if the module is readable, i.e. has view permission.

@@ -188,21 +188,54 @@ class dPacl extends gacl_api
 		return $arr ? 1 : 0;
 	}
 
+	/**
+	 * The user's rows of the permission table, read once per request: 'first' holds the
+	 * deciding row of each section, operation and item; 'denied' and 'allowed' hold the
+	 * items of each section with an enabled row of that kind.
+	 */
+	function userRules($userid)
+	{
+		return dPrequestCache::remember(dPrequestCache::RULES, 'user ' . $userid, function () use ($userid) {
+			$q = new DBQuery;
+			$q->addQuery('section, permission, axo, allow, acl_id, enabled');
+			$q->addTable('dotpermissions');
+			$q->addWhere('user_id = ' . $q->quote((string)$userid));
+			$q->addOrder('priority ASC, acl_id DESC');
+			$rules = array('first' => array(), 'denied' => array(), 'allowed' => array());
+			foreach ((array)$q->loadList() as $row) {
+				if (!is_array($row)) {
+					continue;
+				}
+				// Compared without regard to case, as the database compares these columns.
+				$section = strtolower($row['section']);
+				$key = $section . "\n" . strtolower($row['permission'] . "\n" . $row['axo']);
+				if (!isset($rules['first'][$key])) {
+					$rules['first'][$key] = array('allow' => $row['allow'], 'acl_id' => $row['acl_id']);
+				}
+				if ($row['enabled'] == 1) {
+					$rules[$row['allow'] ? 'allowed' : 'denied'][$section][$row['axo']] = $row['axo'];
+				}
+			}
+			return $rules;
+		});
+	}
+
+	/** The deciding rule for one item (array of allow and acl_id), or null. */
+	function decidingRule($section, $op, $item, $userid)
+	{
+		$rules = $this->userRules($userid);
+		$key = strtolower($section . "\n" . $op . "\n" . $item);
+		return isset($rules['first'][$key]) ? $rules['first'][$key] : null;
+	}
+
 	function checkModule($module, $op, $userid = null)
 	{
 		if (!($userid)) {
 			$userid = $GLOBALS['AppUI']->user_id;
 		}
 
-		$q = new DBQuery;
-		$q->addQuery('allow');
-		$q->addTable('dotpermissions', 'dp');
-		$q->addWhere("permission='$op' AND axo='$module' AND user_id='$userid' and section='app'");
-		$q->addOrder('priority ASC, acl_id DESC');
-		$q->setLimit(1);
-		$arr = $q->loadHash();
-
-		$result = $arr ? $arr['allow'] : null;
+		$rule = $this->decidingRule('app', $op, $module, $userid);
+		$result = $rule ? $rule['allow'] : null;
 		//echo $result;
 		dprint(__FILE__, __LINE__, 2, "checkModule( $module, $op, $userid) returned $result");
 		return $result;
@@ -210,7 +243,6 @@ class dPacl extends gacl_api
 
 	function checkModuleItem($module, $op, $item = null, $userid = null)
 	{
-		$dbprefix = dPgetConfig('dbprefix', '');
 		if (!($userid)) {
 			$userid = $GLOBALS['AppUI']->user_id;
 		}
@@ -218,118 +250,85 @@ class dPacl extends gacl_api
 			return $this->checkModule($module, $op, $userid);
 		}
 
-		$q = new DBQuery;
-		// acl_id tells an explicit rule for this item from no rule at all (see below).
-		$q->addQuery('allow, acl_id');
-		$q->addTable('dotpermissions');
-		$q->addWhere("permission='$op' AND axo=" . $q->quote($item) . " AND user_id='$userid' and section='$module'");
-		$q->addOrder('priority ASC,acl_id DESC');
-		$q->setLimit(1);
-		$arr = $q->loadHash();
-		$result = $arr ? $arr : null;
-		// Hack to allow access to item owner or participant. Inheritance of task rights from project rights. 
-		if ($item !== null) {
-			$IsProjectOwner = false;
-			$IsMacroProjectOwner = false;
-			$IsTaskOwner = false;
-			$IsTaskParticipant = false;
-			$IsProjectModifier = false;
-			// Id of tasks and project
-			if ($module == 'projects') {
-				$project_id = (int) $item;
-			} elseif ($module == 'macroprojects') {
-				$macroproject_id = (int) $item;
-			} elseif ($module == 'tasks' || $module == 'task_log') {
-				$task_id = (int) $item;
-				// Grab $projet_id
-				$sql = ('SELECT task_project FROM ' . $dbprefix . 'tasks WHERE task_id =' . $task_id);
-				$project_id = db_loadResult($sql);
-				// Task owner
-				$sql = ('SELECT task_owner FROM ' . $dbprefix . 'tasks WHERE task_id =' . $task_id);
-				$task_owner = db_loadResult($sql);
-				if ($task_owner == $GLOBALS['AppUI']->user_id) {
-					$IsTaskOwner = true;
-				}
-				// Task participant
-				$q = new DBQuery;
-				$q->addTable('users', 'u');
-				$q->addTable('user_tasks', 't');
-				$q->addQuery('u.user_id');
-				$q->addWhere('t.task_id = ' . $task_id);
-				$q->addWhere('t.user_id = u.user_id');
-				$sql = $q->prepare();
-				$q->clear();
-				$assigned_users = db_loadList($sql);
-				foreach ($assigned_users as $val) {
-					if ($val['user_id'] == $GLOBALS['AppUI']->user_id) {
-						$IsTaskParticipant = true;
-					}
-				}
-				// A user allowed to edit the task's project, by a rule on that project, may work
-				// on its tasks. Only the deciding rule of the projects section counts, as above:
-				// not a rule on another module's record with the same id, nor a deny.
-				if ($project_id) {
-					$q = new DBQuery;
-					$q->addTable('dotpermissions');
-					$q->addQuery('allow');
-					$q->addWhere("section = 'projects' AND permission = 'edit'");
-					$q->addWhere('axo = ' . $q->quote((string)(int)$project_id));
-					$q->addWhere('user_id = ' . (int)$userid);
-					$q->addOrder('priority ASC, acl_id DESC');
-					$q->setLimit(1);
-					$IsProjectModifier = ((int)$q->loadResult() === 1);
-					$q->clear();
-				}
-			}
-			// Grab owner
-			if (isset($project_id)) {
-				$sql = ('SELECT project_owner FROM ' . $dbprefix . 'projects WHERE project_id =' . $project_id);
-				$project_owner = db_loadResult($sql);
-				if ($project_owner == $GLOBALS['AppUI']->user_id) {
-					$IsProjectOwner = true;
-				}
-			}
-			if (isset($macroproject_id)) {
-				$sql = ('SELECT macroproject_owner FROM ' . $dbprefix . 'macroprojects WHERE macroproject_id =' . $macroproject_id);
-				$macroproject_owner = db_loadResult($sql);
-				if ($macroproject_owner == $GLOBALS['AppUI']->user_id) {
-					$IsMacroProjectOwner = true;
-				}
-			}
-			// Rules
-			$itemowner = false;
-			if ($module == 'projects' && $IsProjectOwner) {
-				$itemowner = true;
-			}
-			if ($module == 'macroprojects' && $IsMacroProjectOwner) {
-				$itemowner = true;
-			}
-			if ($module == 'tasks' && ($IsProjectOwner || $IsTaskOwner || $IsTaskParticipant || $IsProjectModifier)) {
-				$itemowner = true;
-			}
-			if ($module == 'task_log' && ($IsProjectOwner || $IsTaskOwner || $IsTaskParticipant || $IsProjectModifier)) {
-				$itemowner = true;
-			}
+		// acl_id tells an explicit rule for this item from no rule at all.
+		$rule = $this->decidingRule($module, $op, $item, $userid);
+		if ($rule && $rule['acl_id']) {
+			dprint(__FILE__, __LINE__, 2, "checkModuleItem($module, $op, $userid) returned " . $rule['allow']);
+			return $rule['allow'];
 		}
-		// end of hack
-		//If there is no acl_id then we default back to the parent lookup
-		if (!($result && $result['acl_id'])) {
-			dprint(
-				__FILE__,
-				__LINE__,
-				2,
-				"checkModuleItem($module, $op, $userid) did not return a record"
-			);
-			//return $this->checkModule($module, $op, $userid);
-			return ($itemowner ? $itemowner : $this->checkModule($module, $op, $userid));
+		// Without one, owners and participants have access; others get the module's rule.
+		dprint(__FILE__, __LINE__, 2, "checkModuleItem($module, $op, $userid) did not return a record");
+		return ($this->isItemOwner($module, (int)$item, $userid)
+			? true : $this->checkModule($module, $op, $userid));
+	}
+
+	/**
+	 * Access given by the record itself, without a rule for it: to the owner of a project
+	 * or macroproject; to a task (and its logs) for its owner, its assignees, the owner of
+	 * its project and users with a rule to edit that project.
+	 */
+	function isItemOwner($module, $item, $userid)
+	{
+		$current = (int)$GLOBALS['AppUI']->user_id;
+		if ($module == 'projects') {
+			return $this->recordOwner('projects', 'project_owner', 'project_id', $item) === $current;
 		}
-		dprint(
-			__FILE__,
-			__LINE__,
-			2,
-			"checkModuleItem($module, $op, $userid) returned " . $result['allow']
-		);
-		return $result['allow'];
+		if ($module == 'macroprojects') {
+			return $this->recordOwner('macroprojects', 'macroproject_owner', 'macroproject_id', $item) === $current;
+		}
+		if ($module != 'tasks' && $module != 'task_log') {
+			return false;
+		}
+
+		$task = dPrequestCache::remember(dPrequestCache::DATA, 'task owner ' . $item, function () use ($item) {
+			$q = new DBQuery;
+			$q->addQuery('task_project, task_owner');
+			$q->addTable('tasks');
+			$q->addWhere('task_id = ' . (int)$item);
+			return $q->loadHash();
+		});
+		if (!$task) {
+			return false;
+		}
+		if ((int)$task['task_owner'] === $current) {
+			return true;
+		}
+		// All of the user's assignments at once: lists ask for one task after another.
+		$assigned = dPrequestCache::remember(dPrequestCache::DATA, 'assigned to ' . $current, function () use ($current) {
+			$q = new DBQuery;
+			$q->addQuery('t.task_id');
+			$q->addTable('user_tasks', 't');
+			$q->innerJoin('users', 'u', 't.user_id = u.user_id');
+			$q->addWhere('t.user_id = ' . $current);
+			return array_flip(array_map('intval', (array)$q->loadColumn()));
+		});
+		if (isset($assigned[$item])) {
+			return true;
+		}
+		$project_id = (int)$task['task_project'];
+		if (!$project_id) {
+			return false;
+		}
+		if ($this->recordOwner('projects', 'project_owner', 'project_id', $project_id) === $current) {
+			return true;
+		}
+		// A user allowed to edit the task's project, by a rule on that project, may work
+		// on its tasks. Only the deciding rule of the projects section counts, as above:
+		// not a rule on another module's record with the same id, nor a deny.
+		$rule = $this->decidingRule('projects', 'edit', $project_id, $userid);
+		return $rule && (int)$rule['allow'] === 1;
+	}
+
+	/** The owner of a record, 0 when there is no such record. */
+	function recordOwner($table, $column, $key, $id)
+	{
+		return dPrequestCache::remember(dPrequestCache::DATA, "owner $table $id", function () use ($table, $column, $key, $id) {
+			$q = new DBQuery;
+			$q->addQuery($column);
+			$q->addTable($table);
+			$q->addWhere($key . ' = ' . (int)$id);
+			return (int)$q->loadResult();
+		});
 	}
 
 	/**
@@ -344,14 +343,8 @@ class dPacl extends gacl_api
 		if (!$user_id) {
 			$user_id = $GLOBALS['AppUI']->user_id;
 		}
-		$q = new DBQuery;
-		$q->addQuery('allow');
-		$q->addTable('dotpermissions');
-		$q->addWhere("permission='$op' AND axo='$item' AND user_id='$user_id' and section='$module'");
-		$q->addOrder('priority ASC, acl_id DESC');
-		$q->setLimit(1);
-		$arr = $q->loadHash();
-		if ($arr && !$arr['allow']) {
+		$rule = $this->decidingRule($module, $op, $item, $user_id);
+		if ($rule && !$rule['allow']) {
 			return true;
 		} else {
 			return false;
@@ -640,18 +633,13 @@ class dPacl extends gacl_api
 
 	function getDeniedItems($module, $uid = null)
 	{
-		// Checking in dotpermissions..
-		// Is getDeniedItems operation-independent???
-		$items = array();
+		// The items with an enabled rule of this kind, for any operation.
 		if (!($uid)) {
 			$uid = $GLOBALS['AppUI']->user_id;
 		}
-		//first get role items
-		$q = new DBQuery;
-		$q->addQuery('distinct axo');
-		$q->addTable('dotpermissions');
-		$q->addWhere("allow=0 AND user_id=$uid AND section='$module' AND enabled=1");
-		$items = $q->loadColumn();
+		$rules = $this->userRules($uid);
+		$section = strtolower($module);
+		$items = isset($rules['denied'][$section]) ? array_values($rules['denied'][$section]) : array();
 
 		dprint(
 			__FILE__,
@@ -665,19 +653,14 @@ class dPacl extends gacl_api
 	//This is probably redundant.
 	function getAllowedItems($module, $uid = null)
 	{
-		// Checking in dotpermissions..
-		// Is getAllowedItems operation-independent???
-		$items = array();
+		// The items with an enabled rule of this kind, for any operation.
 		if (!($uid)) {
 			$uid = $GLOBALS['AppUI']->user_id;
 		}
+		$rules = $this->userRules($uid);
+		$section = strtolower($module);
+		$items = isset($rules['allowed'][$section]) ? array_values($rules['allowed'][$section]) : array();
 
-		// Bug found by Anne (dotproject forum) -- Changed from "allow=0" to "allow!=0"
-		$q = new DBQuery;
-		$q->addQuery('distinct axo');
-		$q->addTable('dotpermissions');
-		$q->addWhere("allow!=0 AND user_id=$uid AND section='$module' AND enabled=1");
-		$items = $q->loadColumn();
 		dprint(
 			__FILE__,
 			__LINE__,
@@ -1254,13 +1237,11 @@ class dPacl extends gacl_api
 	 * This is very rough, as it regenerates the whole table independently of what was actually
 	 * modified, but will do.
 	 * 
-	 * Maybe it'd be locking the table?
-	 * 
 	 */
 	function regeneratePermissions()
 	{
 		$dbprefix = dPgetConfig('dbprefix', '');
-		$query2[] = "TRUNCATE TABLE {$dbprefix}dotpermissions";
+		$query2[] = "DELETE FROM {$dbprefix}dotpermissions";
 
 		// Direct "aro" - "axos" assignments
 		$query2[] = "INSERT INTO {$dbprefix}dotpermissions (acl_id,user_id,section,axo,permission,allow,priority,enabled) " .
@@ -1302,7 +1283,6 @@ class dPacl extends gacl_api
 			"SELECT acl.id,aro.value,axo.section_value,axo.value,aco_m.value,acl.allow,4,acl.enabled 
 	   from {$dbprefix}gacl_acl acl 
 	   LEFT JOIN {$dbprefix}gacl_aco_map aco_m ON acl.id=aco_m.acl_id 
-	   LEFT JOIN {$dbprefix}gacl_aro_map aro_m ON acl.id=aro_m.acl_id 
 	   LEFT JOIN {$dbprefix}gacl_aro_groups_map aro_gm ON acl.id=aro_gm.acl_id 
 	   LEFT JOIN {$dbprefix}gacl_aro_groups aro_g ON aro_gm.group_id=aro_g.id 
 	   LEFT JOIN {$dbprefix}gacl_axo_groups_map axo_gm on axo_gm.acl_id=acl.id 
@@ -1313,9 +1293,19 @@ class dPacl extends gacl_api
 	   LEFT JOIN {$dbprefix}gacl_axo axo ON g_axo_m.axo_id=axo.id 
 	   WHERE axo_g.value IS NOT NULL and aro.value IS NOT NULL";
 
+		// One transaction, so that other requests read the old rows until the new ones are
+		// complete; the lock keeps two rebuilds from running at the same time.
+		global $db;
+		$lock = $db->qstr('dotpermissions ' . md5(dPgetConfig('dbname') . ' ' . $dbprefix));
+		db_loadResult("SELECT GET_LOCK($lock, 30)");
+		$db->StartTrans();
 		foreach ($query2 as $query) {
 			db_exec($query);
 		}
+		$db->CompleteTrans();
+		db_loadResult("SELECT RELEASE_LOCK($lock)");
+		// Rules read while the rows were being replaced must not be kept.
+		dPrequestCache::clear();
 	}
 
 }
