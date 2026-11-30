@@ -87,6 +87,7 @@ js-test:
 audit-smoke:
 	docker/up.sh
 	@for i in $$(seq 30); do curl -s -o /dev/null http://127.0.0.1:8089/index.php && break; sleep 1; done
+	docker/tests/installer.sh
 	docker/reset-db.sh
 	docker/smoke.sh
 	docker/tests/seed.sh

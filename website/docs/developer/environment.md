@@ -246,6 +246,7 @@ its database:
 
 | Script | What it checks |
 | --- | --- |
+| `docker/tests/installer.sh` | The installer on a database server with strict defaults (no zero dates), and upgrade runs afterwards. It runs first: the database is reinstalled after it. |
 | `docker/smoke.sh` | Security basics: login, CSRF, the password reset flow, role checks. |
 | `docker/tests/seed.sh` | Not a test: adds the companies, project, tasks, forum and event the next scripts use. |
 | `docker/tests/api.sh` | The REST API: tokens, every endpoint, read and write scopes, expiry, revocation, the failed-attempt limit, permissions as `worker` and `guest`. |

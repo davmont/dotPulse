@@ -40,7 +40,9 @@ function dPupgrade($from_version, $to_version, $last_updated) {
 	
 	// Place the upgrade code here, depending on the last_updated date.
 	// DO NOT REMOVE PREVIOUS VERSION CODE!!!
-	switch ($last_updated) {
+	// A date with no case of its own (a new installation records 20120906) runs from the
+	// first newer one; it used to run nothing.
+	switch (dPupgradeStep($last_updated)) {
 		case '00000000':
 			$sql = 'SELECT project_id, project_departments, project_contacts FROM ' . $dbprefix.'projects';
 			$projects = db_loadList($sql);
