@@ -2113,7 +2113,8 @@ class CTask extends CDpObject
 
 		$q->leftJoin($subqC, 'c', 'c.contact_id = u.user_contact');
 		$q->leftJoin($subqUT, 'ut', 'ut.user_id = u.user_id');
-		$q->leftJoin('user_preferences', 'up', 'up.pref_user = u.user_id');
+		$q->leftJoin('user_preferences', 'up',
+			"up.pref_user = u.user_id AND up.pref_name = 'TASKASSIGNMAX'");
 		if (!empty($users)) { // use userlist if available otherwise pull data for all users
 			$q->addWhere('u.user_id IN (' . implode(',', $users) . ')');
 		}
@@ -2185,6 +2186,19 @@ class CTask extends CDpObject
 		$q->clear();
 
 		return db_loadColumn($sql);
+	}
+
+	/** Whether a task has subtasks; the parents are read once, for lists of tasks. */
+	static function hasChildren($task_id)
+	{
+		$parents = dPrequestCache::remember(dPrequestCache::DATA, 'parent tasks', function () {
+			$q = new DBQuery;
+			$q->addTable('tasks');
+			$q->addQuery('DISTINCT task_parent');
+			$q->addWhere('task_parent <> task_id');
+			return array_flip(array_map('intval', (array)$q->loadColumn()));
+		});
+		return isset($parents[(int)$task_id]);
 	}
 
 	// Returns task deep children IDs
@@ -2880,7 +2894,9 @@ function showtask(
 	// edit icon
 	$s .= "\n\t<td>";
 	$canEdit = getPermission('tasks', 'edit', $a['task_id']);
-	$canViewLog = getPermission('task_log', 'view', $a['task_id']);
+	// For task_log, checkModuleItem() takes a task id: that of the logs' task.
+	$canViewLog = $AppUI->acl()->checkModuleItem('task_log', 'view', $a['task_id'])
+		&& getPermission('tasks', 'view', $a['task_id']);
 	if ($canEdit) {
 		$s .= ("\n\t\t" . '<a href="?m=tasks&amp;a=addedit&amp;task_id=' . $a['task_id'] . '">'
 			. "\n\t\t\t" . '<img src="./images/icons/pencil.gif" alt="' . $AppUI->_('Edit Task')
@@ -2957,7 +2973,7 @@ function showtask(
 		$s .= ('&nbsp;<a href="./index.php?m=tasks&amp;a=view&amp;task_id=' . $a['task_id'] . '" '
 			. $alt . '>' . '<b>' . dPhtml($a['task_name']) . '</b></a>'
 			. '<img src="./images/icons/milestone.gif" border="0" alt="Milestone" /></td>');
-	} else if ($a['task_dynamic'] == 1 || count($task_obj->getChildren())) {
+	} else if ($a['task_dynamic'] == 1 || CTask::hasChildren($a['task_id'])) {
 		if (!($today_view || $hideOpenCloseLink)) {
 			$s .= ('<a href="index.php' . $query_string
 				. (($is_opened)

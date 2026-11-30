@@ -97,6 +97,7 @@ audit-smoke:
 	docker/tests/auditlog.sh
 	docker/tests/ev-tips.sh
 	docker/tests/holiday.sh
+	docker/tests/performance.sh
 
 audit-full:
 	docker/up.sh

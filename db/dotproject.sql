@@ -48,7 +48,9 @@ CREATE TABLE %dbprefix%departments (
   dept_url varchar(25) default NULL,
   dept_desc text,
   dept_owner int(10) unsigned NOT NULL default '0',
-  PRIMARY KEY  (dept_id)
+  PRIMARY KEY  (dept_id),
+  KEY idx_dept_parent (dept_parent),
+  KEY idx_dept_company (dept_company)
 ) COMMENT='Department heirarchy under a company';
 
 CREATE TABLE %dbprefix%contacts (
@@ -277,12 +279,16 @@ CREATE TABLE %dbprefix%projects (
 
 CREATE TABLE %dbprefix%project_contacts (
   project_id INT(10) NOT NULL,
-  contact_id INT(10) NOT NULL
+  contact_id INT(10) NOT NULL,
+  KEY idx_pc_project (project_id, contact_id),
+  KEY idx_pc_contact (contact_id)
 ) ;
 
 CREATE TABLE %dbprefix%project_departments (
   project_id INT(10) NOT NULL,
-  department_id INT(10) NOT NULL
+  department_id INT(10) NOT NULL,
+  KEY idx_pd_project (project_id, department_id),
+  KEY idx_pd_department (department_id)
 ) ;
 
 CREATE TABLE %dbprefix%task_log (
@@ -298,7 +304,8 @@ CREATE TABLE %dbprefix%task_log (
   task_log_reference TINYINT( 4 ) DEFAULT '0',
   task_log_related_url VARCHAR( 255 ) DEFAULT NULL,
   PRIMARY KEY  (task_log_id),
-  KEY idx_log_task (task_log_task)
+  KEY idx_log_task (task_log_task),
+  KEY idx_log_creator (task_log_creator, task_log_date)
 ) ;
 
 CREATE TABLE %dbprefix%tasks (
@@ -406,13 +413,15 @@ CREATE TABLE %dbprefix%users (
   PRIMARY KEY  (user_id),
   KEY idx_uid (user_username),
   KEY idx_pwd (user_password),
-  KEY idx_user_parent (user_parent)
+  KEY idx_user_parent (user_parent),
+  KEY idx_user_contact (user_contact)
 ) ;
 
 CREATE TABLE %dbprefix%task_dependencies (
     dependencies_task_id int(11) NOT NULL,
     dependencies_req_task_id int(11) NOT NULL,
-    PRIMARY KEY (dependencies_task_id, dependencies_req_task_id)
+    PRIMARY KEY (dependencies_task_id, dependencies_req_task_id),
+    KEY idx_dependencies_req (dependencies_req_task_id)
 );
 
 CREATE TABLE %dbprefix%user_preferences (
@@ -824,7 +833,8 @@ value_object_id integer,
 value_field_id integer,
 value_charvalue varchar(250),
 value_intvalue integer,
-KEY idx_cfv_id (value_id)
+KEY idx_cfv_id (value_id),
+KEY idx_cfv_object (value_field_id, value_object_id)
 );
 
 CREATE TABLE %dbprefix%custom_fields_lists (
@@ -1255,7 +1265,7 @@ CREATE TABLE %dbprefix%dotpermissions (
   priority int(11) NOT NULL DEFAULT '0',
   enabled int(11) NOT NULL DEFAULT '0',
   KEY user_id (user_id,section,permission,axo)
-);
+) ENGINE=InnoDB;
 
 # 20101216
 # Manage contacts properly

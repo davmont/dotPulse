@@ -264,6 +264,7 @@ de volver a instalar su base de datos:
 | `docker/tests/auditlog.sh` | El registro de auditoría: los eventos que anota, que no contiene contraseñas ni tokens, y el visor. |
 | `docker/tests/ev-tips.sh` | Los avisos de valor ganado de los consejos del proyecto. |
 | `docker/tests/holiday.sh` | Los calendarios de festivos: la importación desde un archivo iCalendar, y que la hoja de horas tiene en cuenta un festivo. |
+| `docker/tests/performance.sh` | Las listas de tareas de un usuario con una regla sobre una sola tarea, y los índices de la base de datos. |
 
 `docker/tests/mail.sh` no forma parte de ella: necesita Mailpit, y comprueba el
 restablecimiento de la contraseña, el correo de prueba y los correos de

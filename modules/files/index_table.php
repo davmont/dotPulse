@@ -239,6 +239,11 @@ if ($canRead) {
 	$xpg_totalrecs = $q2->foundRows();
 	$file_versions = $q3->loadHashList('file_id');
 }
+// Grouped once, for the version table of each listed file.
+$versions_of = array();
+foreach ((array)$file_versions as $file) {
+	$versions_of[$file['file_version_id']][] = $file;
+}
 
 $r->dropTemp('files_count_max');
 $r->exec();
@@ -492,7 +497,7 @@ function expand(id) {
 							<th nowrap="nowrap"><?php echo $AppUI->_('Date'); ?></th>
 						</tr>
 						<?php
-						foreach ($file_versions as $file) {
+						foreach ($versions_of[$latest_file['file_version_id']] ?? array() as $file) {
 							if ($file['file_version_id'] == $latest_file['file_version_id']) {
 								$file_icon = getIcon($file['file_type']);
 								$hdate = new CDate($file['file_date']);
