@@ -64,6 +64,10 @@ class InstallSqlTest extends TestCase {
         $out = InstallSplitSql("# comment; with 'quote\nINSERT 'ñññ;ñ';\nSELECT 'it\\'s; ok';\nSELECT 2;");
         $this->assertEquals(array("INSERT 'ñññ;ñ'", "SELECT 'it\\'s; ok'", 'SELECT 2'),
             array_map('trim', $out));
+        $this->assertEquals(array("SELECT 'a\\\\'", 'SELECT 2'),
+            InstallSplitSql("SELECT 'a\\\\'; SELECT 2;"));
+        $this->assertEquals(array('SELECT 1', 'SELECT 2'),
+            InstallSplitSql("SELECT 1;;SELECT 2;"));
     }
 
     function testOnlyNewerPartsRun() {
@@ -127,5 +131,9 @@ class InstallSqlTest extends TestCase {
         preg_match('/\$steps = array\(([^)]*)\)/', file_get_contents(DP_BASE_DIR . '/install/install.inc.php'), $list);
         preg_match_all('/\d{8}/', $list[1], $steps);
         $this->assertEquals($cases[1], $steps[0]);
+        preg_match('/\$latest_update\s*=\s*\'(\d{8})\'/', $code, $latest);
+        $this->assertEquals(end($steps[0]), $latest[1]);
+        $this->assertEquals(true, strpos($code, 'strcmp((string)$last_updated, $latest_update) >= 0') !== false);
+        $this->assertEquals(true, strpos($code, "!defined('DP_INSTALLER')") !== false);
     }
 }

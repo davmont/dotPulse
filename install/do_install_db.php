@@ -208,6 +208,9 @@ if ($dbc && ($do_db || $do_db_cfg)) {
       $lastDBUpdate = max($lastDBUpdate, max($stamps[1]));
     }
     $code_updated = $new_version['last_code_update'];
+    if (preg_match('/\$latest_update\s*=\s*[\'"](\d{8})[\'"]/', (string)@file_get_contents(DP_BASE_DIR . '/db/upgrade_latest.php'), $m)) {
+      $code_updated = max($code_updated, $m[1]);
+    }
   }
 
   // An upgrade's statements are checked one by one in InstallLoadSql(), which accepts

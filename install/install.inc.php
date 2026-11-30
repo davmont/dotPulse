@@ -95,41 +95,47 @@ function InstallSqlParts($sql, $last_update = null) {
 * @param $sql string SQL-Code
 */
 function InstallSplitSql($sql) {
- $buffer = array();
  $ret = array();
 
  // Every whole-line comment, also consecutive ones (the old pattern consumed the line break
  // and left every second comment line in, where a ';' or a quote broke the statement split).
  $sql = preg_replace('/^#[^\n]*$/m', '', $sql);
- // Without the last statement's ';', which the loop below doesn't look at.
- $sql = preg_replace('/;$/', '', trim($sql));
+ $sql = trim($sql);
 
  $in_string = false;
+ $escaped = false;
+ $start = 0;
+ $len = strlen($sql);
 
  // Byte by byte: the quotes, ';' and '\' looked for are never part of a UTF-8 sequence.
- for ($i=0; $i<strlen($sql)-1; $i++) {
-  if ($sql[$i] == ";" && !$in_string) {
-   $ret[] = substr($sql, 0, $i);
-   $sql = substr($sql, $i + 1);
-   $i = 0;
+ for ($i = 0; $i < $len; $i++) {
+  $ch = $sql[$i];
+  if ($in_string) {
+   if ($escaped) {
+    $escaped = false;
+   } elseif ($ch === '\\') {
+    $escaped = true;
+   } elseif ($ch === $in_string) {
+    $in_string = false;
+   }
+  } else {
+   if ($ch === ';') {
+    $stmt = trim(substr($sql, $start, $i - $start));
+    if ($stmt !== '') {
+     $ret[] = $stmt;
+    }
+    $start = $i + 1;
+   } elseif ($ch === '"' || $ch === "'") {
+    $in_string = $ch;
+   }
   }
-
-  if ($in_string && ($sql[$i] == $in_string) && $buffer[1] != "\\") {
-   $in_string = false;
-  }
-  else if (!$in_string && ($sql[$i] == '"' || $sql[$i] == "'") && (!isset($buffer[0]) || $buffer[0] != "\\")) {
-   $in_string = $sql[$i];
-  }
-  if (isset($buffer[1])) {
-   $buffer[0] = $buffer[1];
-  }
-  $buffer[1] = $sql[$i];
  }
 
- if (!empty($sql)) {
-  $ret[] = $sql;
+ $tail = trim(substr($sql, $start));
+ if ($tail !== '') {
+  $ret[] = $tail;
  }
- return($ret);
+ return $ret;
 }
 
 /*

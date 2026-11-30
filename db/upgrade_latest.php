@@ -3,7 +3,9 @@
 if (!defined('DP_BASE_DIR')) {
 	die('You should not access this file directly. Instead, run the Installer in install/index.php.');
 }
-include_once DP_BASE_DIR.'/includes/config.php';
+if (!defined('DP_INSTALLER') && is_file(DP_BASE_DIR.'/includes/config.php')) {
+	include_once DP_BASE_DIR.'/includes/config.php';
+}
 include_once DP_BASE_DIR.'/includes/main_functions.php';
 require_once DP_BASE_DIR.'/includes/db_adodb.php';
 include_once DP_BASE_DIR.'/includes/db_connect.php';
@@ -33,6 +35,9 @@ function dPupgrade($from_version, $to_version, $last_updated) {
 
 	if (empty($last_updated) || empty($from_version)) {
 		$last_updated = '00000000';
+	}
+	if (strcmp((string)$last_updated, $latest_update) >= 0) {
+		return $last_updated;
 	}
 
 	$dbprefix = dPgetConfig('dbprefix','');

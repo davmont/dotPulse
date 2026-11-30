@@ -21,14 +21,14 @@ log_mark
 R=$(install install)
 check "strict server: installs without SQL errors" "$(grep -c 'There were 0 errors' <<<"$R")" "1"
 check "strict server: version recorded" "$(db -e "SELECT COUNT(*) FROM dotp_dpversion WHERE last_db_update > '2020-01-01'")" "1"
-before=$(db -e "SELECT last_db_update, code_version FROM dotp_dpversion")
+before=$(db -e "SELECT last_db_update, last_code_update, code_version FROM dotp_dpversion")
 R=$(install upgrade)
 check "upgrade of the new installation succeeds" "$(grep -c 'successfully setup' <<<"$R")" "1"
-check "and records the same version" "$(db -e "SELECT last_db_update, code_version FROM dotp_dpversion")" "$before"
+check "and records the same version" "$(db -e "SELECT last_db_update, last_code_update, code_version FROM dotp_dpversion")" "$before"
 # From an older date, parts already applied are accepted ("duplicate column").
 db -e "UPDATE dotp_dpversion SET last_db_update='2026-10-01'"
 R=$(install upgrade)
 check "applying changes again succeeds" "$(grep -c 'successfully setup' <<<"$R")" "1"
-check "and ends at the newest date" "$(db -e "SELECT last_db_update, code_version FROM dotp_dpversion")" "$before"
+check "and ends at the newest date" "$(db -e "SELECT last_db_update, last_code_update, code_version FROM dotp_dpversion")" "$before"
 log_check "installer" || fail=1
 exit $fail
