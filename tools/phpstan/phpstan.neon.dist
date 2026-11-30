@@ -6,7 +6,7 @@ includes:
 
 parameters:
     level: 2
-    phpVersion: 80300
+    phpVersion: 80200
     paths:
         - ../../base.php
         - ../../csp-report.php

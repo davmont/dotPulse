@@ -5,7 +5,7 @@
 #                      (no sandbox needed)
 #   make deps-audit    composer audit and npm audit of the dependencies (needs network access)
 #   make audit-smoke   start docker/, reinstall the database, run the security smoke test and the
-#                      REST API, dashboard, board, two-step login, audit log, earned value tip and
+#                      security regression, REST API, dashboard, board, two-step login, audit log, earned value tip and
 #                      holiday calendar checks
 #   make sample-data   start docker/, reinstall the database, load the sample data (db/sample/)
 #   make audit-full    start docker/, then docker/tests/run.sh: every add-on installed, used and
@@ -87,9 +87,11 @@ js-test:
 audit-smoke:
 	docker/up.sh
 	@for i in $$(seq 30); do curl -s -o /dev/null http://127.0.0.1:8089/index.php && break; sleep 1; done
+	docker/tests/installer.sh
 	docker/reset-db.sh
 	docker/smoke.sh
 	docker/tests/seed.sh
+	docker/tests/security.sh
 	docker/tests/api.sh
 	docker/tests/dashboard.sh
 	docker/tests/board.sh

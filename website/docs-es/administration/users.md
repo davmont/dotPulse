@@ -196,7 +196,8 @@ pequeña con **Nueva Contraseña** y **Repita la nueva contraseña** (y
 otra persona también sirve **editar este usuario**.
 
 Cada cambio de contraseña se anota en el historial del usuario y en el
-[registro de auditoría](audit-and-maintenance.md#audit-log). Los usuarios que
+[registro de auditoría](audit-and-maintenance.md#audit-log). Con la
+[Dirección del sitio](settings.md#site) definida, los usuarios que
 han olvidado su contraseña pueden restablecerla ellos mismos con el enlace de
 contraseña olvidada de la página de acceso.
 

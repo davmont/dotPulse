@@ -153,6 +153,7 @@ Conserve `includes/config.php` al actualizar: no forma parte del código que des
 La [guía de seguridad del despliegue](https://github.com/davmont/dotPulse/blob/master/docs/deployment-security.md) tiene los detalles. En resumen:
 
 - **Reglas del servidor web.** En Apache, asegúrese de que `AllowOverride` deja funcionar los ficheros `.htaccess`. En nginx, copie las reglas `deny` de la guía en su bloque `server`. Luego compruebe que se rechazan las peticiones a ficheros internos: la guía tiene un pequeño script que pide `includes/config.php`, `vendor/autoload.php`, `files/` y otros, y cada uno debe responder 403 o 404, nunca 200.
+- **Dirección del sitio.** Revise **Administración del Sistema › General › Dirección del sitio**: los enlaces de los correos, incluidos los de restablecer la contraseña, empiezan por ella. El instalador toma la dirección con la que lo abrió, así que corríjala si usó `localhost` o un nombre interno.
 - **HTTPS.** Sirva el sitio solo por HTTPS.
 - **Quite `install/`** si aún no lo ha hecho.
 - **Inicio de sesión en dos pasos.** Actívelo al menos para los administradores: **Mis datos**, y luego la pestaña **Inicio de sesión en dos pasos**. El reloj del servidor debe estar en hora (use NTP), porque los códigos solo se aceptan dentro de 30 segundos respecto a la hora actual.
@@ -172,6 +173,7 @@ dotPulse pone en cola los avisos de tareas, los correos de asignación, los reco
 
 - El script solo se ejecuta desde la línea de órdenes. Por HTTP responde 404.
 - `--base-url` es obligatorio, para que funcionen los enlaces de los correos. Sin él, el script se detiene con el código de salida 2.
+- Si la **Dirección del sitio** está definida en Administración del Sistema, los enlaces empiezan por ella.
 - Si dos ejecuciones se solapan, la segunda se omite.
 
 Sin esta tarea, esos correos y avisos nunca se envían.

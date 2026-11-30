@@ -6,9 +6,6 @@
 # All entries must be date stamped in the correct format.
 #
 
-# Extend value_charvalue from 250 to 1000 characters
-ALTER TABLE `%dbprefix%custom_fields_values` MODIFY `value_charvalue` `value_charvalue` VARCHAR( 1000 ) CHARACTER SET latin1 COLLATE latin1_swedish_ci NULL DEFAULT NULL;
-
 # 20261009
 # Widen user_password for password_hash() output and add password reset token columns
 ALTER TABLE `%dbprefix%users` MODIFY `user_password` VARCHAR(255) NOT NULL DEFAULT '';
@@ -208,6 +205,14 @@ CREATE TABLE IF NOT EXISTS `%dbprefix%project_webhooks` (
   PRIMARY KEY (hook_id),
   KEY idx_hook_project (hook_project)
 );
+
+# 20261130
+# The site address e-mailed links start with (the installer fills it in), and file names
+# without line breaks or other control characters (a name with one was served inline)
+INSERT INTO `%dbprefix%config` (`config_name`, `config_value`, `config_group`, `config_type`)
+  SELECT 'site_url', '', '', 'text' FROM DUAL
+  WHERE NOT EXISTS (SELECT 1 FROM `%dbprefix%config` WHERE `config_name` = 'site_url');
+UPDATE `%dbprefix%files` SET `file_name` = REPLACE(REPLACE(REPLACE(REPLACE(`file_name`, CHAR(13), ''), CHAR(10), ''), CHAR(9), ''), CHAR(0), '');
 
 # 20261201
 # Indexes for columns that permission checks, lists and the dashboard search by

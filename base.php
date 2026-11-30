@@ -26,7 +26,8 @@ ini_set('display_errors', 0);
 ini_set('log_errors', 1);
 
 if (defined('E_DEPRECATED')) {
-  error_reporting(E_ALL & ~(E_DEPRECATED | E_NOTICE | E_STRICT));
+  // (E_STRICT is part of E_ALL no longer since PHP 7, and naming it is deprecated in 8.4.)
+  error_reporting(E_ALL & ~(E_DEPRECATED | E_NOTICE));
 } else {
   error_reporting(E_ALL & ~E_NOTICE);
 }
@@ -64,7 +65,7 @@ function safe_get_env($name)
   if (isset($_SERVER[$name])) {
     return $_SERVER[$name];
   } else if (mb_strpos(php_sapi_name(), 'apache') === false) {
-    getenv($name);
+    return (string)getenv($name);
   } else {
     return '';
   }

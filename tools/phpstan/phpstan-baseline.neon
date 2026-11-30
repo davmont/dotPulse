@@ -523,12 +523,6 @@ parameters:
 			path: ../../modules/projectdesigner/do_task_bulk_aed.php
 
 		-
-			message: '#^Function each not found\.$#'
-			identifier: function.notFound
-			count: 2
-			path: ../../modules/projectdesigner/jscalendar/calendar.php
-
-		-
 			message: '#^Method CProjectDesignerOptions\:\:store\(\) should return string\|null but return statement is missing\.$#'
 			identifier: return.missing
 			count: 1

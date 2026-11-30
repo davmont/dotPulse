@@ -42,6 +42,11 @@ Abra la carpeta `install/` de su sitio en un navegador, por ejemplo `https://pm.
 
 Después, **quite de nuevo el directorio `install/`**, o impida el acceso a él.
 
+Si falla un cambio en la base de datos, el instalador muestra el error, se
+detiene en ese cambio y no lo da por aplicado. Corrija la causa (por ejemplo,
+permisos del usuario de la base de datos o un disco lleno) y ejecute de nuevo
+la actualización: continúa desde ahí y acepta lo que la primera vez ya cambió.
+
 !!! note
     Algunas versiones no tienen cambios en la base de datos. Ejecute el instalador de todos modos: registra la nueva versión.
 
@@ -60,6 +65,7 @@ Las notas de versión indican qué módulos cambian en cada versión, y lo que h
 ## 5. Comprobar el sitio { #5-check-the-site }
 
 - Inicie sesión, abra algunos proyectos y tareas, y mire **Administración del Sistema**: la página de inicio muestra la versión que tiene ahora.
+- Revise **Administración del Sistema › General › Dirección del sitio**. La actualización la rellena, si está vacía, con la dirección con la que abrió el instalador. Mientras esté vacía no se envían los correos para restablecer la contraseña.
 - Si usa el correo, envíe un mensaje de prueba desde **Administración del Sistema › Avisos y correo**.
 
 ## Actualizar desde dotProject 2.x { #upgrading-from-dotproject-2x }

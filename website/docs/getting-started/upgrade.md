@@ -42,6 +42,11 @@ Open the `install/` folder of your site in a browser, for example `https://pm.ex
 
 Then **remove the `install/` directory** again, or deny access to it.
 
+If a database change fails, the installer shows the error, stops at that
+change and does not record it. Correct the cause (for example, rights of the
+database user or a full disk) and run the upgrade again: it continues from
+there, and accepts what the first run already changed.
+
 !!! note
     Some releases have no database changes. Run the installer anyway: it records the new version.
 
@@ -60,6 +65,7 @@ The release notes list which modules change in each version, and anything to do 
 ## 5. Check the site
 
 - Log in, open a few projects and tasks, and look at **System Admin**: the start page shows the version you now run.
+- Check **System Admin › General › Site address**. The upgrade fills it in, if empty, with the address you opened the installer at. Password reset mails are not sent while it is empty.
 - If you use mail, send a test message from **System Admin › Notifications and email**.
 
 ## Upgrading from dotProject 2.x

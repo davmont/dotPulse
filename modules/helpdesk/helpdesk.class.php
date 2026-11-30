@@ -397,10 +397,12 @@ function notify($type, $log_msg, $email_list=null) {
 	$body .= $AppUI->_('Modified By')."\t:\t".dPgetUsernameFromID($AppUI->user_id)."\n"; }
 
 	// check if being called from a cron job, replace the base URL with external URL if so.
-	if ($dPconfig['base_url'] == "http://127.0.0.1") {
-		$curUrlBase = $HELPDESK_CONFIG['notification_cron_url'];;
+	if (dPsiteUrl() !== '') {
+		$curUrlBase = dPsiteUrl();
+	} elseif ($dPconfig['base_url'] == "http://127.0.0.1") {
+		$curUrlBase = $HELPDESK_CONFIG['notification_cron_url'];
 	} else {
-		$curUrlBase = $dPconfig['base_url'];
+		$curUrlBase = DP_BASE_URL;
 	}
 	// End of basic information build, link and item summary are added below
 

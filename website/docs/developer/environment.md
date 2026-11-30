@@ -246,8 +246,10 @@ its database:
 
 | Script | What it checks |
 | --- | --- |
+| `docker/tests/installer.sh` | The installer on a database server with strict defaults (no zero dates), and upgrade runs afterwards. It runs first: the database is reinstalled after it. |
 | `docker/smoke.sh` | Security basics: login, CSRF, the password reset flow, role checks. |
 | `docker/tests/seed.sh` | Not a test: adds the companies, project, tasks, forum and event the next scripts use. |
+| `docker/tests/security.sh` | Regression checks of fixed security bugs: calendar clash attendee ids, ticket comment author quoting, file download headers and sanitization, and `site_url` in password reset mails. |
 | `docker/tests/api.sh` | The REST API: tokens, every endpoint, read and write scopes, expiry, revocation, the failed-attempt limit, permissions as `worker` and `guest`. |
 | `docker/tests/dashboard.sh` | The personal dashboard, and that other users' private tasks and denied projects stay hidden. |
 | `docker/tests/board.sh` | The project board: columns, moving a card, and the refusals. |

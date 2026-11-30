@@ -255,8 +255,10 @@ de volver a instalar su base de datos:
 
 | Script | Qué comprueba |
 | --- | --- |
+| `docker/tests/installer.sh` | El instalador en un servidor de base de datos con ajustes estrictos (sin fechas a cero), y actualizaciones posteriores. Se ejecuta el primero: después se vuelve a instalar la base de datos. |
 | `docker/smoke.sh` | Lo básico de la seguridad: el inicio de sesión, CSRF, el restablecimiento de la contraseña, las comprobaciones de roles. |
 | `docker/tests/seed.sh` | No es una prueba: añade las empresas, el proyecto, las tareas, el foro y el evento que usan los scripts siguientes. |
+| `docker/tests/security.sh` | Comprobaciones de regresión de fallos de seguridad corregidos: identificadores de asistentes en conflictos del calendario, comillas del autor en comentarios de tickets, cabeceras y limpieza de nombres al descargar ficheros, y `site_url` en los correos de restablecimiento. |
 | `docker/tests/api.sh` | La API REST: los tokens, todos los endpoints, los permisos de lectura y escritura del token, la caducidad, la revocación, el límite de intentos fallidos y los permisos como `worker` y `guest`. |
 | `docker/tests/dashboard.sh` | El panel personal, y que las tareas privadas de otros usuarios y los proyectos denegados siguen ocultos. |
 | `docker/tests/board.sh` | El tablero del proyecto: las columnas, mover una tarjeta y los rechazos. |
