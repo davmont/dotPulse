@@ -33,5 +33,16 @@ check "free slot offers the event again" "$(grep -c 'name="assigned"' <<<"$S")" 
 check "attendee list is not run as SQL" "$(grep -o 'value="[0-9]*"' <<<"$S" | tr -dc '0-9\n' | tr '\n' ' ')" "$WID "
 db -e "DELETE FROM dotp_user_events WHERE event_id IN (SELECT event_id FROM dotp_events WHERE event_title LIKE 'SecClash%'); DELETE FROM dotp_events WHERE event_title LIKE 'SecClash%'"
 
+# 2. Ticket comment: the poster's own name is data.
+CID=$(db -e "SELECT user_contact FROM dotp_users WHERE user_id=$WID")
+NAME=$(db -e "SELECT contact_last_name FROM dotp_contacts WHERE contact_id=$CID")
+db -e "INSERT INTO dotp_tickets (author, subject, body, timestamp, type) VALUES ('a', 'SecTicket', 'b', UNIX_TIMESTAMP(), 'Open');
+	UPDATE dotp_contacts SET contact_last_name='O''Brien''+SLEEP(0)+''' WHERE contact_id=$CID"
+N=$(db -e "SELECT MAX(ticket) FROM dotp_tickets WHERE subject='SecTicket'")
+T=$(token "$W" "m=ticketsmith&a=comment&ticket=$N")
+curl -s -c "$W" -b "$W" -o /dev/null "$U?m=ticketsmith&a=comment&ticket=$N" --data "csrf_token=$T&comment=SecComment&ticket_parent=$N"
+check "comment keeps the name as written" "$(db -e "SELECT author LIKE '%O''Brien''+SLEEP(0)+'' <%' FROM dotp_tickets WHERE parent=$N")" "1"
+db -e "UPDATE dotp_contacts SET contact_last_name='${NAME//\'/\'\'}' WHERE contact_id=$CID; DELETE FROM dotp_tickets WHERE ticket=$N OR parent=$N"
+
 log_check security || fail=1
 exit $fail

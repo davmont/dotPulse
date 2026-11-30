@@ -30,28 +30,32 @@ if (!$ticket_parent) {
 $author_name = dPgetCleanParam($_POST, 'author_name', '');
 $author_email = dPgetCleanParam($_POST, 'author_email', '');
 $comment = dPgetCleanParam($_POST, 'comment', '');
-$body = dPgetCleanParam($_POST, 'body', '');
 $dbprefix = dPgetConfig('dbprefix','');
 
 if (@$comment) {
 
     /* prepare fields */
-    list($author_name, $author_email) = query2array("SELECT CONCAT_WS(' ',contact_first_name,contact_last_name) as name, contact_email as email FROM {$dbprefix}users u LEFT JOIN {$dbprefix}contacts ON u.user_contact = contact_id WHERE user_id = '$AppUI->user_id'");
-    $subject = db_escape(query2result("SELECT subject FROM {$dbprefix}tickets WHERE ticket = '$ticket_parent'"));
-    $comment = db_escape($comment);
-    $author = $author_name . " <" . $author_email . ">";
+    list($author_name, $author_email) = query2array("SELECT CONCAT_WS(' ',contact_first_name,contact_last_name) as name, contact_email as email FROM {$dbprefix}users u LEFT JOIN {$dbprefix}contacts ON u.user_contact = contact_id WHERE user_id = " . (int)$AppUI->user_id);
+    $subject = query2result("SELECT subject FROM {$dbprefix}tickets WHERE ticket = " . (int)$ticket_parent);
     $timestamp = time();
-    $body = escape_string($body);
 
-    /* prepare query */
-    $query = "INSERT INTO {$dbprefix}tickets (author, subject, body, timestamp, type, parent, assignment) ";
-    $query .= "VALUES ('$author','$subject','$comment','$timestamp','Staff Comment','$ticket_parent','9999')";
-
-    /* insert comment */
-    do_query($query);
+    /* insert comment: every value is quoted, the poster's own name and address included */
+    $q = new DBQuery;
+    $q->addTable('tickets');
+    $q->addInsert('author', $author_name . ' <' . $author_email . '>');
+    $q->addInsert('subject', (string)$subject);
+    $q->addInsert('body', $comment);
+    $q->addInsert('timestamp', $timestamp);
+    $q->addInsert('type', 'Staff Comment');
+    $q->addInsert('parent', (int)$ticket_parent);
+    $q->addInsert('assignment', 9999);
+    if (!$q->exec()) {
+        fatal_error('A database query error has occurred!');
+    }
+    $q->clear();
 
     /* update parent ticket's timestamp */
-    do_query("UPDATE {$dbprefix}tickets SET activity = '$timestamp' WHERE ticket = '$ticket_parent'");
+    do_query("UPDATE {$dbprefix}tickets SET activity = " . $timestamp . " WHERE ticket = " . (int)$ticket_parent);
 
     /* return to ticket view */
     echo("<meta http-equiv=\"Refresh\" CONTENT=\"0;URL=?m=ticketsmith&amp;a=view&amp;ticket=$ticket_parent\">");
