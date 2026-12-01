@@ -60,6 +60,7 @@ The release notes list which modules change in each version, and anything to do 
 ## 5. Check the site
 
 - Log in, open a few projects and tasks, and look at **System Admin**: the start page shows the version you now run.
+- Check **System Admin › General › Site address**. The upgrade fills it in, if empty, with the address you opened the installer at. Password reset mails are not sent while it is empty.
 - If you use mail, send a test message from **System Admin › Notifications and email**.
 
 ## Upgrading from dotProject 2.x

@@ -1039,7 +1039,7 @@ class CTask extends CDpObject
 		if (count($users)) {
 			$body = ($AppUI->_('Project', UI_OUTPUT_RAW) . ': ' . $projname . "\n"
 				. $AppUI->_('Task', UI_OUTPUT_RAW) . ':	' . $this->task_name . "\n"
-				. $AppUI->_('URL', UI_OUTPUT_RAW) . ': ' . DP_BASE_URL
+				. $AppUI->_('URL', UI_OUTPUT_RAW) . ': ' . dPlinkBase()
 				. '/index.php?m=tasks&a=view&task_id=' . $this->task_id . "\n\n"
 				. $AppUI->_('Description', UI_OUTPUT_RAW) . ': ' . "\n"
 				. $this->task_description . "\n\n"
@@ -1141,7 +1141,7 @@ class CTask extends CDpObject
 				. $task_start_date->format($df) . "\n"
 				. $AppUI->_('Finish Date', UI_OUTPUT_RAW) . ': '
 				. ($this->task_end_date != '' ? $task_finish_date->format($df) : '') . "\n"
-				. $AppUI->_('URL', UI_OUTPUT_RAW) . ': ' . DP_BASE_URL
+				. $AppUI->_('URL', UI_OUTPUT_RAW) . ': ' . dPlinkBase()
 				. '/index.php?m=tasks&a=view&task_id=' . $this->task_id . "\n\n"
 				. $AppUI->_('Description', UI_OUTPUT_RAW) . ': ' . "\n"
 				. $this->task_description);
@@ -1303,7 +1303,7 @@ class CTask extends CDpObject
 		$task_types = dPgetSysVal('TaskType');
 		$body .= $AppUI->_('Task Type', UI_OUTPUT_RAW) . ':' . $task_types[$this->task_type] . "\n";
 		$body .= $AppUI->_('URL', UI_OUTPUT_RAW)
-			. ': ' . DP_BASE_URL . '/index.php?m=tasks&a=view&task_id=' . $this->task_id . "\n\n";
+			. ': ' . dPlinkBase() . '/index.php?m=tasks&a=view&task_id=' . $this->task_id . "\n\n";
 		$body .= $AppUI->_('Hours', UI_OUTPUT_RAW) . ': ' . $log->task_log_hours . $AppUI->_('h', UI_OUTPUT_RAW) . "\n\n";
 		$body .= $AppUI->_('Summary', UI_OUTPUT_RAW) . ': ' . $log->task_log_name . "\n\n";
 		$body .= $log->task_log_description;
@@ -2016,7 +2016,7 @@ class CTask extends CDpObject
 		if ($perc !== null && $perc !== false) {
 			$body .= $t('Assignment') . ': ' . (int)$perc . "%\n";
 		}
-		$body .= $t('URL') . ': ' . DP_BASE_URL . '/index.php?m=tasks&a=view&task_id=' . (int)$this->task_id . "\n";
+		$body .= $t('URL') . ': ' . dPlinkBase() . '/index.php?m=tasks&a=view&task_id=' . (int)$this->task_id . "\n";
 		if (trim((string)$this->task_description) !== '') {
 			$body .= "\n" . $t('Description') . ":\n" . $this->task_description . "\n";
 		}
@@ -2549,7 +2549,7 @@ class CTask extends CDpObject
 			. $AppUI->_('Task', UI_OUTPUT_RAW) . ': ' . $this->task_name . "\n"
 			. $AppUI->_('Start Date', UI_OUTPUT_RAW) . ': ' . $starts->format($df) . "\n"
 			. $AppUI->_('Finish Date', UI_OUTPUT_RAW) . ': ' . $expires->format($df) . "\n"
-			. $AppUI->_('URL', UI_OUTPUT_RAW) . ': ' . DP_BASE_URL
+			. $AppUI->_('URL', UI_OUTPUT_RAW) . ': ' . dPlinkBase()
 			. '/index.php?m=tasks&a=view&task_id=' . $this->task_id . '&reminded=1' . "\n\n"
 			. $AppUI->_('Resources', UI_OUTPUT_RAW) . ":\n");
 		foreach ($contacts as $contact) {

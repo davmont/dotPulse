@@ -50,7 +50,9 @@ if (!headers_sent()) {
 // includes/config.php refers to DP_BASE_URL; base.php is not loaded here, so define it
 // the same way do_install_db.php computes the site URL.
 if (!defined('DP_BASE_URL')) {
-	$installerBaseUrl = ((isset($_SERVER['HTTPS']) && $_SERVER['HTTPS'] != 'off') ? 'https://' : 'http://')
+	$installerBaseUrl = (((isset($_SERVER['HTTPS']) && $_SERVER['HTTPS'] != 'off')
+		|| (isset($_SERVER['HTTP_X_FORWARDED_PROTO']) && strtolower(trim(explode(',', (string)$_SERVER['HTTP_X_FORWARDED_PROTO'])[0])) == 'https'))
+		? 'https://' : 'http://')
 		. (isset($_SERVER['HTTP_HOST']) ? $_SERVER['HTTP_HOST'] : getenv('HTTP_HOST'))
 		. dirname(dirname(isset($_SERVER['SCRIPT_NAME']) ? $_SERVER['SCRIPT_NAME'] : getenv('SCRIPT_NAME')));
 	define('DP_BASE_URL', $installerBaseUrl);

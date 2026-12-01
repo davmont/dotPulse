@@ -520,6 +520,90 @@ function dPgetIntParam(&$arr, $name, $def = 0)
 }
 
 /**
+ * A comma-separated list of ids (or an array of them) as the same list holding only
+ * positive integers, so it can go into SQL: "2,3". Anything else is left out.
+ */
+function dPidList($value)
+{
+	if (!is_array($value)) {
+		$value = explode(',', (string)$value);
+	}
+	$ids = array();
+	foreach ($value as $id) {
+		$id = is_scalar($id) ? (int)$id : 0;
+		if ($id > 0) {
+			$ids[$id] = $id;
+		}
+	}
+	return implode(',', $ids);
+}
+
+/** A file name without control characters (a line break in one breaks HTTP headers). */
+function dPsafeFileName($name)
+{
+	return preg_replace('/[\x00-\x1F\x7F]+/', '', (string)$name);
+}
+
+/**
+ * The Content-Disposition header of a download. It is valid whatever the name holds, so
+ * PHP never drops it (which would show the file in the browser instead of saving it).
+ */
+function dPattachmentHeader($name)
+{
+	$name = dPsafeFileName($name);
+	if ($name === '') {
+		$name = 'file';
+	}
+	if (!mb_check_encoding($name, 'UTF-8')) {
+		$name = mb_convert_encoding($name, 'UTF-8', 'ISO-8859-1');
+	}
+	$ascii = preg_replace('/[^\x20-\x7E]|["\\\\]/u', '_', $name);
+	return 'Content-Disposition: attachment; filename="' . $ascii . '"; filename*=UTF-8\'\'' . rawurlencode($name);
+}
+
+/**
+ * The content type a stored file is sent with: types a browser would run scripts in
+ * (HTML, SVG and other XML) and anything malformed are sent as unknown binary data.
+ */
+function dPdownloadType($type)
+{
+	$parts = explode(';', (string)$type, 2);
+	$type = strtolower(trim($parts[0]));
+	if (!preg_match('#^[a-z0-9][a-z0-9.+-]*/[a-z0-9][a-z0-9.+-]*$#D', $type)
+			|| preg_match('#html|xml|svg|xsl|javascript|ecmascript#', $type)) {
+		return 'application/octet-stream';
+	}
+	return $type;
+}
+
+/**
+ * The address of this site as set in System Configuration (site_url), without a trailing
+ * slash; '' when it is empty or not a web address.
+ */
+function dPsiteUrl()
+{
+	$url = rtrim(trim((string)dPgetConfig('site_url')), '/');
+	return dPvalidSiteUrl($url) ? $url : '';
+}
+
+/** Whether a string can be the site address: http(s), a host, optionally a port and a path. */
+function dPvalidSiteUrl($url)
+{
+	return (bool)preg_match('#^https?://(\[[0-9a-f:.]+\]|[^\s/\\\\?\#@:\[\]<>"\']+)(:\d{1,5})?(/[^\s\\\\?\#<>"\']*)?$#iD', (string)$url);
+}
+
+/**
+ * The start of the links dotPulse sends out (email, chat messages): the configured site
+ * address, or, while none is set, the address of the current request. The latter comes from
+ * the Host header, so nothing secret may be sent with it: see includes/sendpass.php.
+ */
+function dPlinkBase()
+{
+	$url = dPsiteUrl();
+	return $url !== '' ? $url : DP_BASE_URL;
+}
+
+/**
  * The department filter of the project lists: a department id, or company_<id> for a
  * whole company. Anything else becomes a department id (int), so the value can go into SQL.
  */

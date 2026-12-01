@@ -16,7 +16,9 @@ require_once($AppUI->getSystemClass('libmail'));
 function sendNewPass() {
 	global $AppUI;
 
-	$_live_site = dPgetConfig('base_url');
+	// The link carries the reset token, so its address is the one set in System
+	// Configuration, never one taken from the request (its Host header is the sender's).
+	$_live_site = dPsiteUrl();
 	$_sitename = dPgetConfig('company_name');
 
 	// User-provided data
@@ -26,6 +28,13 @@ function sendNewPass() {
 
 	if (!$checkusername || !$confirmEmail) {
 		$AppUI->setMsg('Please enter a valid username and email address.', UI_MSG_ERROR);
+		$AppUI->redirect();
+	}
+
+	// Said for every request, whether or not the account exists.
+	if ($_live_site === '') {
+		error_log('dotPulse: password reset not sent: the Site address (site_url) is not set in System Configuration.');
+		$AppUI->setMsg('Password reset by email is not set up on this site. Ask your administrator.', UI_MSG_ERROR);
 		$AppUI->redirect();
 	}
 

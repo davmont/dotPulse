@@ -68,6 +68,13 @@ dPadminOpen('home');
 		<a class="dpa-stat-more" href="?m=admin&amp;a=viewuser&amp;user_id=<?php echo $default_admin_id; ?>">admin</a>
 	</div>
 	<?php } ?>
+	<?php if (dPsiteUrl() === '') { ?>
+	<div class="dpa-stat dpa-warn">
+		<span class="dpa-stat-label"><?php echo $AppUI->_('Attention'); ?></span>
+		<span><?php echo $AppUI->_('The site address is not set: password reset mails are not sent.'); ?></span>
+		<a class="dpa-stat-more" href="?m=system&amp;a=systemconfig&amp;section=general"><?php echo $AppUI->_('site_url_title'); ?></a>
+	</div>
+	<?php } ?>
 	<div class="dpa-stat">
 		<span class="dpa-stat-label"><?php echo $AppUI->_('Version'); ?></span>
 		<span class="dpa-stat-value">dotPulse <?php echo dPhtml($AppUI->getVersion()); ?></span>

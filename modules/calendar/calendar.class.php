@@ -935,7 +935,7 @@ class CEvent extends CDpObject
 
 		$body .= $AppUI->_('Event') . ":\t" . $this->event_title . "\n";
 		if (!$clash) {
-			$body .= ($AppUI->_('URL') . ":\t" . $dPconfig['base_url']
+			$body .= ($AppUI->_('URL') . ":\t" . dPlinkBase()
 				. '/index.php?m=calendar&a=view&event_id=' . $this->event_id . "\n");
 		}
 
