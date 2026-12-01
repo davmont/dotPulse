@@ -83,6 +83,7 @@ if (($msg = $obj->store())) {
         if (count($receptors_values) > 0) {
             $sql = "INSERT INTO {$dbprefix}communication_receptor (communication_id, communication_stakeholder_id) VALUES " . implode(', ', $receptors_values);
             $db->Execute($sql);
+            dPrequestCache::note($sql);
         }
         unset($_SESSION['receptors']);
     }
@@ -96,6 +97,7 @@ if (($msg = $obj->store())) {
         if (count($emitters_values) > 0) {
             $sql = "INSERT INTO {$dbprefix}communication_issuing (communication_id, communication_stakeholder_id) VALUES " . implode(', ', $emitters_values);
             $db->Execute($sql);
+            dPrequestCache::note($sql);
         }
         unset($_SESSION['emitters']);
     }

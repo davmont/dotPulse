@@ -121,7 +121,9 @@ for ($i = 1; $i < $row_count; $i++) {
       if ($batches[$table]['count'] >= $batch_size) {
         $sql = "INSERT INTO " . $dbprefix . $table . " (" . implode(',', $batches[$table]['fields']) . ") VALUES ";
         $sql .= implode(',', array_fill(0, $batches[$table]['count'], $batches[$table]['placeholders']));
-        if (!$GLOBALS['db']->Execute($sql, $batches[$table]['params'])) {
+        $ok = $GLOBALS['db']->Execute($sql, $batches[$table]['params']);
+        dPrequestCache::note($sql);
+        if (!$ok) {
           $AppUI->setMsg(array('Error in import: ', $GLOBALS['db']->ErrorMsg()), UI_MSG_ERROR);
           $AppUI->redirect();
         }
@@ -138,7 +140,9 @@ foreach ($batches as $table => $batch) {
   if ($batch['count'] > 0) {
     $sql = "INSERT INTO " . $dbprefix . $table . " (" . implode(',', $batch['fields']) . ") VALUES ";
     $sql .= implode(',', array_fill(0, $batch['count'], $batch['placeholders']));
-    if (!$GLOBALS['db']->Execute($sql, $batch['params'])) {
+    $ok = $GLOBALS['db']->Execute($sql, $batch['params']);
+    dPrequestCache::note($sql);
+    if (!$ok) {
       $AppUI->setMsg(array('Error in import: ', $GLOBALS['db']->ErrorMsg()), UI_MSG_ERROR);
       $AppUI->redirect();
     }

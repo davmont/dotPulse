@@ -49,6 +49,7 @@ foreach ($sql as $query) {
     }
   }
 }
+dPrequestCache::clear();
 echo "</pre>\n";
 
 switch ($result) {

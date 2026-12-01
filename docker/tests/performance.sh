@@ -22,7 +22,7 @@ add_task() {
 T=$(add_task 'Perf allowed task')
 D=$(add_task 'Perf denied task')
 db -e "INSERT INTO dotp_dotpermissions (acl_id, user_id, section, axo, permission, allow, priority, enabled) VALUES (999999, '$W', 'tasks', '$D', 'view', 0, 1, 1)"
-cleanup() { db -e "DELETE FROM dotp_dotpermissions WHERE acl_id = 999999; DELETE FROM dotp_user_tasks WHERE task_id IN ($T, $D); DELETE FROM dotp_tasks WHERE task_id IN ($T, $D)"; }
+cleanup() { db -e "DELETE FROM dotp_dotpermissions WHERE acl_id = 999999; DELETE FROM dotp_user_tasks WHERE task_id IN ($T, $D); DELETE FROM dotp_tasks WHERE task_id IN ($T, $D); DELETE FROM dotp_gacl_aro_groups WHERE value = 'PerfTempRole'"; }
 trap cleanup EXIT
 
 login worker worker "$OUT/perf-worker.jar"
@@ -37,9 +37,21 @@ for page in "m=tasks" "m=tasks&a=todo" "m=projects&a=view&project_id=$P&tab=0"; 
 done
 
 # The permission table is filled again completely after a change to it (here: a role).
+before=$(db -e "SELECT COUNT(*) FROM dotp_dotpermissions WHERE acl_id <> 999999")
 login admin passwd "$OUT/perf-admin.jar"
-n=$(db -e "SELECT COUNT(*) FROM dotp_dotpermissions WHERE acl_id <> 999999")
-[ "$n" -gt 0 ] && pass "permission rows present ($n)" || nope "permission rows present"
+AT=$(csrf_token "$OUT/perf-admin.jar")
+curl -s -b "$OUT/perf-admin.jar" -o /dev/null "$U?m=system&u=roles" --data "csrf_token=$AT&dosql=do_role_aed&role_id=0&role_name=PerfTempRole&role_description=Temp"
+RID=$(db -e "SELECT id FROM dotp_gacl_aro_groups WHERE value = 'PerfTempRole'")
+[ -n "$RID" ] && pass "temporary role created ($RID)" || nope "temporary role created"
+s=$(db -e "SELECT COUNT(*) FROM dotp_dotpermissions WHERE acl_id = 999999")
+[ "$s" = 0 ] && pass "rebuild cleared synthetic permission row" || nope "rebuild cleared synthetic permission row ($s)"
+n=$(db -e "SELECT COUNT(*) FROM dotp_dotpermissions")
+[ "$n" -gt 0 ] && [ "$n" = "$before" ] && pass "permission rows rebuilt ($n)" || nope "permission rows rebuilt (got $n, want $before)"
+if [ -n "$RID" ]; then
+	curl -s -b "$OUT/perf-admin.jar" -o /dev/null "$U?m=system&u=roles" --data "csrf_token=$AT&dosql=do_role_aed&del=1&role_id=$RID"
+fi
+rem=$(db -e "SELECT COUNT(*) FROM dotp_gacl_aro_groups WHERE value = 'PerfTempRole'")
+[ "$rem" = 0 ] && pass "temporary role deleted" || nope "temporary role deleted ($rem)"
 for k in idx_pc_project:project_contacts idx_pd_project:project_departments idx_cfv_object:custom_fields_values idx_log_creator:task_log; do
 	n=$(db -e "SELECT COUNT(*) FROM information_schema.statistics WHERE table_schema = DATABASE() AND index_name = '${k%:*}' AND table_name = 'dotp_${k#*:}'")
 	[ "$n" -gt 0 ] && pass "index ${k%:*}" || nope "index ${k%:*}"

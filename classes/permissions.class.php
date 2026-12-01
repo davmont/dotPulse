@@ -271,10 +271,10 @@ class dPacl extends gacl_api
 	{
 		$current = (int)$GLOBALS['AppUI']->user_id;
 		if ($module == 'projects') {
-			return $this->recordOwner('projects', 'project_owner', 'project_id', $item) === $current;
+			return $current > 0 && $this->recordOwner('projects', 'project_owner', 'project_id', $item) === $current;
 		}
 		if ($module == 'macroprojects') {
-			return $this->recordOwner('macroprojects', 'macroproject_owner', 'macroproject_id', $item) === $current;
+			return $current > 0 && $this->recordOwner('macroprojects', 'macroproject_owner', 'macroproject_id', $item) === $current;
 		}
 		if ($module != 'tasks' && $module != 'task_log') {
 			return false;
@@ -290,26 +290,28 @@ class dPacl extends gacl_api
 		if (!$task) {
 			return false;
 		}
-		if ((int)$task['task_owner'] === $current) {
+		if ($current > 0 && (int)$task['task_owner'] === $current) {
 			return true;
 		}
-		// All of the user's assignments at once: lists ask for one task after another.
-		$assigned = dPrequestCache::remember(dPrequestCache::DATA, 'assigned to ' . $current, function () use ($current) {
-			$q = new DBQuery;
-			$q->addQuery('t.task_id');
-			$q->addTable('user_tasks', 't');
-			$q->innerJoin('users', 'u', 't.user_id = u.user_id');
-			$q->addWhere('t.user_id = ' . $current);
-			return array_flip(array_map('intval', (array)$q->loadColumn()));
-		});
-		if (isset($assigned[$item])) {
-			return true;
+		if ($current > 0) {
+			// All of the user's assignments at once: lists ask for one task after another.
+			$assigned = dPrequestCache::remember(dPrequestCache::DATA, 'assigned to ' . $current, function () use ($current) {
+				$q = new DBQuery;
+				$q->addQuery('t.task_id');
+				$q->addTable('user_tasks', 't');
+				$q->innerJoin('users', 'u', 't.user_id = u.user_id');
+				$q->addWhere('t.user_id = ' . $current);
+				return array_flip(array_map('intval', (array)$q->loadColumn()));
+			});
+			if (isset($assigned[$item])) {
+				return true;
+			}
 		}
 		$project_id = (int)$task['task_project'];
 		if (!$project_id) {
 			return false;
 		}
-		if ($this->recordOwner('projects', 'project_owner', 'project_id', $project_id) === $current) {
+		if ($current > 0 && $this->recordOwner('projects', 'project_owner', 'project_id', $project_id) === $current) {
 			return true;
 		}
 		// A user allowed to edit the task's project, by a rule on that project, may work
@@ -1297,15 +1299,22 @@ class dPacl extends gacl_api
 		// complete; the lock keeps two rebuilds from running at the same time.
 		global $db;
 		$lock = $db->qstr('dotpermissions ' . md5(dPgetConfig('dbname') . ' ' . $dbprefix));
-		db_loadResult("SELECT GET_LOCK($lock, 30)");
-		$db->StartTrans();
-		foreach ($query2 as $query) {
-			db_exec($query);
+		$locked = ((int)db_loadResult("SELECT GET_LOCK($lock, 30)") === 1);
+		if (!$locked) {
+			dprint(__FILE__, __LINE__, 1, 'regeneratePermissions: could not acquire lock');
+			return;
 		}
-		$db->CompleteTrans();
-		db_loadResult("SELECT RELEASE_LOCK($lock)");
-		// Rules read while the rows were being replaced must not be kept.
-		dPrequestCache::clear();
+		try {
+			$db->StartTrans();
+			foreach ($query2 as $query) {
+				db_exec($query);
+			}
+			$db->CompleteTrans();
+		} finally {
+			db_loadResult("SELECT RELEASE_LOCK($lock)");
+			// Rules read while the rows were being replaced must not be kept.
+			dPrequestCache::clear();
+		}
 	}
 
 }

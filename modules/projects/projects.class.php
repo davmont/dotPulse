@@ -878,10 +878,11 @@ function smartUpdateProjectPercentComplete($project)
 
 	$q->addTable('projects', 'p');
 	// The column holds a whole number: write only when the rounded value differs.
-	if ($newProject !== null && (int)$oldProject !== (int)round((float)$newProject))
+	$rounded = ($newProject === null) ? 0 : (int)round((float)$newProject);
+	if ((int)$oldProject !== $rounded)
 	{
 		$q->addWhere('project_id = ' . (int)$project);//on veut s'occuper uniquement de la ligne concern�e
-		$q->addUpdate('project_percent_complete', $newProject);//on update le project_percent_complete de la ligne
+		$q->addUpdate('project_percent_complete', $rounded);//on update le project_percent_complete de la ligne
 		$q->exec();
 		$q->clear();
 	}
