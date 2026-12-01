@@ -127,6 +127,10 @@ $q->addQuery('company_name, project_id, project_color_identifier, project_name, 
 $q->addJoin('companies', 'com', 'company_id = project_company');
 $q->addJoin('tasks', 't1', 'prj.project_id = t1.task_project');
 //$q->addWhere($where_list . (($where_list) ? ' AND ' : '') . 't1.task_id = t1.task_parent'); //We need to compute it including all tasks
+// One project's list needs the totals of that project only.
+if ($project_id && !$macroproject_id) {
+	$q->addWhere('prj.project_id = ' . (int)$project_id);
+}
 $q->addGroup('project_id');
 $q->addOrder('project_name');
 $psql = $q->prepare();
@@ -138,6 +142,9 @@ $q->addQuery('project_id, COUNT(t1.task_id) AS total_tasks');
 $q->addJoin('tasks', 't1', 'prj.project_id = t1.task_project');
 if ($where_list) {
 	$q->addWhere($where_list);
+}
+if ($project_id && !$macroproject_id) {
+	$q->addWhere('prj.project_id = ' . (int)$project_id);
 }
 
 $q->addGroup('project_id');
@@ -170,27 +177,22 @@ $select = ('distinct tsk.task_id, task_parent, task_name, task_start_date, task_
 	. 'usernames.user_id, task_milestone, assignees.user_username as assignee_username, '
 	. 'count(distinct assignees.user_id) as assignee_count, '
 	. 'co.contact_first_name, co.contact_last_name, '
-	. 'count(distinct fi.file_task) as file_count, '
-	. 'if (tlog.task_log_problem IS NULL, 0, tlog.task_log_problem) AS task_log_problem');
+	. 'EXISTS (SELECT 1 FROM ' . $dbprefix . 'files fi WHERE fi.file_task = tsk.task_id) as file_count, '
+	. 'EXISTS (SELECT 1 FROM ' . $dbprefix . 'task_log tlog WHERE tlog.task_log_task = tsk.task_id '
+	. 'AND tlog.task_log_problem > 0) AS task_log_problem');
 $from = $dbprefix . 'tasks as tsk';
 $mods = $AppUI->getActiveModules();
 if (!empty($mods['history']) && getPermission('history', 'view')) {
-	$select .= ', MAX(history_date) as last_update';
-	$join = "LEFT JOIN {$dbprefix}history ON history_item = tsk.task_id AND history_table='tasks' ";
+	$select .= ", (SELECT MAX(history_date) FROM {$dbprefix}history"
+		. " WHERE history_item = tsk.task_id AND history_table = 'tasks') as last_update";
 }
-$join .= 'LEFT JOIN ' . $dbprefix . 'projects as prj ON project_id = task_project';
+$join .= ' LEFT JOIN ' . $dbprefix . 'projects as prj ON project_id = task_project';
 $join .= ' LEFT JOIN ' . $dbprefix . 'users as usernames ON task_owner = usernames.user_id';
 // patch 2.12.04 show assignee and count
 $join .= ' LEFT JOIN ' . $dbprefix . 'user_tasks as ut ON ut.task_id = tsk.task_id';
 $join .= ' LEFT JOIN ' . $dbprefix . 'users as assignees ON assignees.user_id = ut.user_id';
 $join .= ' LEFT JOIN ' . $dbprefix . 'contacts as co ON co.contact_id = usernames.user_contact';
 
-// check if there is log report with the problem flag enabled for the task
-$join .= (' LEFT JOIN ' . $dbprefix . 'task_log AS tlog ON tlog.task_log_task = tsk.task_id '
-	. 'AND tlog.task_log_problem > 0');
-
-// to figure out if a file is attached to task
-$join .= ' LEFT JOIN ' . $dbprefix . 'files as fi on tsk.task_id = fi.file_task';
 $join .= ' LEFT JOIN ' . $dbprefix . 'user_task_pin as pin ON tsk.task_id = pin.task_id AND pin.user_id = ';
 $join .= $user_id ? $user_id : $AppUI->user_id;
 
@@ -300,11 +302,11 @@ if (count($allowedProjects)) {
 
 //
 $obj = new CTask;
-$allowedTasks = $obj->getAllowedSQL($AppUI->user_id, 'task_id');
+$allowedTasks = $obj->getAllowedSQL($AppUI->user_id, 'tsk.task_id');
 if (count($allowedTasks)) {
 	$where .= ' AND ' . implode(' AND ', $allowedTasks);
 }
-$allowedChildrenTasks = $obj->getAllowedSQL($AppUI->user_id, 'task_parent');
+$allowedChildrenTasks = $obj->getAllowedSQL($AppUI->user_id, 'tsk.task_parent');
 if (count($allowedChildrenTasks)) {
 	$where .= ' AND ' . implode(' AND ', $allowedChildrenTasks);
 }

@@ -134,6 +134,7 @@ if ($viewtype == 'single') {
 
 $new_messages = array();
 $canDeleteMsg = getPermission('forums', 'delete', $forum_id);
+$editors = array();
 
 foreach ($messages as $row) {
 	// Find the parent message - the topic.
@@ -141,13 +142,20 @@ foreach ($messages as $row) {
 		$topic = $row['message_title'];
 	}
 	
-	$q = new DBQuery;
-	$q->addTable('forum_messages', 'fm');
-	$q->addTable('users', 'u');
-	$q->addQuery('DISTINCT contact_email, contact_first_name, contact_last_name, user_username');
-	$q->addJoin('contacts', 'con', 'contact_id = user_contact');
-	$q->addWhere('u.user_id = ' . (int)$row['message_editor']);
-	$editor = $q->loadList();
+	// Who last edited the message, if anyone (this used to cross join every message).
+	$editor_id = (int)$row['message_editor'];
+	if (!isset($editors[$editor_id])) {
+		$editors[$editor_id] = array();
+		if ($editor_id) {
+			$q = new DBQuery;
+			$q->addTable('users', 'u');
+			$q->addQuery('contact_email, contact_first_name, contact_last_name, user_username');
+			$q->addJoin('contacts', 'con', 'contact_id = user_contact');
+			$q->addWhere('u.user_id = ' . $editor_id);
+			$editors[$editor_id] = $q->loadList();
+		}
+	}
+	$editor = $editors[$editor_id];
 	
 	$date = intval($row['message_date']) ? new CDate($row['message_date']) : null;
 	if ($viewtype != 'single') {

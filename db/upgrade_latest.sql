@@ -213,3 +213,18 @@ INSERT INTO `%dbprefix%config` (`config_name`, `config_value`, `config_group`, `
   SELECT 'site_url', '', '', 'text' FROM DUAL
   WHERE NOT EXISTS (SELECT 1 FROM `%dbprefix%config` WHERE `config_name` = 'site_url');
 UPDATE `%dbprefix%files` SET `file_name` = REPLACE(REPLACE(REPLACE(REPLACE(`file_name`, CHAR(13), ''), CHAR(10), ''), CHAR(9), ''), CHAR(0), '');
+
+# 20261201
+# Indexes for columns that permission checks, lists and the dashboard search by
+ALTER TABLE `%dbprefix%project_contacts` ADD INDEX idx_pc_project (project_id, contact_id);
+ALTER TABLE `%dbprefix%project_contacts` ADD INDEX idx_pc_contact (contact_id);
+ALTER TABLE `%dbprefix%project_departments` ADD INDEX idx_pd_project (project_id, department_id);
+ALTER TABLE `%dbprefix%project_departments` ADD INDEX idx_pd_department (department_id);
+ALTER TABLE `%dbprefix%task_log` ADD INDEX idx_log_creator (task_log_creator, task_log_date);
+ALTER TABLE `%dbprefix%custom_fields_values` ADD INDEX idx_cfv_object (value_field_id, value_object_id);
+ALTER TABLE `%dbprefix%task_dependencies` ADD INDEX idx_dependencies_req (dependencies_req_task_id);
+ALTER TABLE `%dbprefix%departments` ADD INDEX idx_dept_parent (dept_parent);
+ALTER TABLE `%dbprefix%departments` ADD INDEX idx_dept_company (dept_company);
+ALTER TABLE `%dbprefix%users` ADD INDEX idx_user_contact (user_contact);
+# The permission table is rebuilt in a transaction
+ALTER TABLE `%dbprefix%dotpermissions` ENGINE=InnoDB;

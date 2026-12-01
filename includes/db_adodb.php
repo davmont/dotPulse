@@ -14,6 +14,7 @@ if (!(defined('DP_BASE_DIR'))) {
 }
 
 require_once(DP_BASE_DIR.'/lib/adodb/adodb.inc.php');
+require_once(DP_BASE_DIR.'/classes/requestcache.class.php');
 
 $db = NewADOConnection(dPgetConfig('dbtype'));
 $GLOBALS['ADODB_OUTP'] = 'db_dprint';
@@ -76,6 +77,7 @@ function db_exec($sql) {
 		dprint(__FILE__,__LINE__, 0, 'Database object does not exist.');
 	}
 	$qid = $db->Execute($sql);
+	dPrequestCache::note($sql);
 	dprint(__FILE__, __LINE__, 10, $sql);
 	if ($msg = db_error()) {
 		global $AppUI;

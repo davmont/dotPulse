@@ -1008,13 +1008,15 @@ class CAppUI
 
 	function isActiveModule($module)
 	{
-		$q = new DBQuery;
-		$q->addTable('modules');
-		$q->addQuery('mod_active');
-		$q->addWhere('mod_directory = ' . $q->quote((string)$module));
-		$sql = $q->prepare();
-		$q->clear();
-		return db_loadResult($sql);
+		return dPrequestCache::remember(dPrequestCache::DATA, 'module active ' . $module, function () use ($module) {
+			$q = new DBQuery;
+			$q->addTable('modules');
+			$q->addQuery('mod_active');
+			$q->addWhere('mod_directory = ' . $q->quote((string)$module));
+			$sql = $q->prepare();
+			$q->clear();
+			return db_loadResult($sql);
+		});
 	}
 
 	/**

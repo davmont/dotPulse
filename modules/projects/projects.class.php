@@ -386,6 +386,15 @@ class CProject extends CDpObject
 	 */
 	function getDeniedRecords($uid)
 	{
+		// Asked for every task of a list.
+		return dPrequestCache::remember(dPrequestCache::DATA, 'denied projects ' . (int)$uid, function () use ($uid) {
+			return $this->findDeniedRecords($uid);
+		});
+	}
+
+	/** The projects the user may not see, by their own rules or their company's. */
+	private function findDeniedRecords($uid)
+	{
 		$aBuf1 = parent::getDeniedRecords($uid);
 
 		$oCpy = new CCompany();
@@ -857,7 +866,6 @@ function smartUpdateProjectPercentComplete($project)
 	$q->addQuery('pr.project_percent_complete');
 	$q->addWhere('pr.project_id = ' . (int)$project);
 	$oldProject = $q->loadResult();
-	$q->exec();
 	$q->clear();
 
 	// Calcule le nouvel avancement
@@ -866,14 +874,15 @@ function smartUpdateProjectPercentComplete($project)
 	$q->addTable('tasks', 't');
 	$q->addWhere('task_project = ' . (int)$project);
 	$newProject = $q->loadResult();
-	$q->exec();
 	$q->clear();
 
 	$q->addTable('projects', 'p');
-	if ($oldProject != intval($newProject))//si on a une nouvelle valeur de project_percent_complete
+	// The column holds a whole number: write only when the rounded value differs.
+	$rounded = ($newProject === null) ? 0 : (int)round((float)$newProject);
+	if ((int)$oldProject !== $rounded)
 	{
 		$q->addWhere('project_id = ' . (int)$project);//on veut s'occuper uniquement de la ligne concern�e
-		$q->addUpdate('project_percent_complete', $newProject);//on update le project_percent_complete de la ligne
+		$q->addUpdate('project_percent_complete', $rounded);//on update le project_percent_complete de la ligne
 		$q->exec();
 		$q->clear();
 	}

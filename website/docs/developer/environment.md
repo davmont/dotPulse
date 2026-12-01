@@ -257,6 +257,7 @@ its database:
 | `docker/tests/auditlog.sh` | The audit log: the events recorded, no passwords or tokens in it, the viewer. |
 | `docker/tests/ev-tips.sh` | The earned value warnings of the project tips. |
 | `docker/tests/holiday.sh` | Holiday calendars: import from an iCalendar file, and the timecard taking a holiday into account. |
+| `docker/tests/performance.sh` | Task lists for a user with a rule on a single task, and the database indexes. |
 
 `docker/tests/mail.sh` is not part of it: it needs Mailpit, and checks the
 password reset, the test email and the task assignment emails.
