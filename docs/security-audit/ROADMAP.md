@@ -465,6 +465,9 @@ Advisory [GHSA-9pj7-2prh-h68c](https://github.com/davmont/dotPulse/security/advi
 ### 3.3.3 (2026-11-23, security)
 Advisory [GHSA-p8w8-mj3x-c2cq](https://github.com/davmont/dotPulse/security/advisories/GHSA-p8w8-mj3x-c2cq) (low): a file denied to a user one by one (the Files module still open to them) was still shown in the Files lists, and `fileviewer.php` checked it only when the user could see some other file, so a user denied every file could download each one. Found while writing the developer docs. Fixed in public on devel (#375), released from master with only that fix.
 
+### 3.3.4 (2026-12-01, security)
+From the review of 2026-11-29, each reproduced on 3.3.3: ids from the calendar clash page and the ticket comment author's name went into SQL as sent; a line break in a file name made the download be shown in the browser; password reset links followed the request's Host header. Downloads are now always sandboxed attachments, and links in mails start with the new **Site address** setting (`site_url`), without which no password reset mail is sent. Checks: `docker/tests/security.sh` (in `make audit-smoke`) and `tests/SecurityInputTest.php`. Fixed in public on devel (#390), released from master with only those fixes; the upgrade block is dated `20261106` here and `20261130` on devel (its statements can run twice).
+
 ### After 3.2.1: next steps (proposed, to prioritise)
 What 3.2.0 and 3.2.1 left open, from the work above. None blocks an installation.
 1. ~~**Dark theme on the real pages.**~~ Done (2026-11-10, `feature/dark-theme-audit`): see "Dark theme on the real pages" below.
