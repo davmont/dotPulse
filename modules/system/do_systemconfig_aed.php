@@ -46,9 +46,6 @@ foreach (array_unique($shown) as $name) {
 	} else if ($value === null) {
 		continue;
 	}
-	if ((string)$value === (string)$row['config_value']) {
-		continue;
-	}
 	// E-mailed links start with the site address: empty, or a web address.
 	if ($name == 'site_url') {
 		$value = rtrim(trim((string)$value), '/');
@@ -57,6 +54,9 @@ foreach (array_unique($shown) as $name) {
 			$errors++;
 			continue;
 		}
+	}
+	if ((string)$value === (string)$row['config_value']) {
+		continue;
 	}
 	$obj->config_id = (int)$row['config_id'];
 	$obj->config_name = $name;

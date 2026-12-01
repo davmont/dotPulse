@@ -15,7 +15,7 @@ if (!dPinstallerAuthorised($_POST)) {
 ######################################################################################################################
 
 $baseUrl = (((isset($_SERVER['HTTPS']) && $_SERVER['HTTPS'] != 'off')
-  || (isset($_SERVER['HTTP_X_FORWARDED_PROTO']) && strtolower((string)$_SERVER['HTTP_X_FORWARDED_PROTO']) == 'https'))
+  || (isset($_SERVER['HTTP_X_FORWARDED_PROTO']) && strtolower(trim(explode(',', (string)$_SERVER['HTTP_X_FORWARDED_PROTO'])[0])) == 'https'))
   ? 'https://' : 'http://');
 $baseUrl .= isset($_SERVER['HTTP_HOST']) ? $_SERVER['HTTP_HOST'] : getenv('HTTP_HOST');
 $baseUrl .= isset($_SERVER['SCRIPT_NAME']) ? dirname(dirname($_SERVER['SCRIPT_NAME'])) : dirname(dirname(getenv('SCRIPT_NAME')));
@@ -241,8 +241,10 @@ if ($dbc && ($do_db || $do_db_cfg)) {
   include_once DP_BASE_DIR . '/includes/main_functions.php';
   $siteUrl = rtrim(str_replace('\\', '/', $baseUrl), '/');
   if (dPvalidSiteUrl($siteUrl)) {
-    $db->Execute("UPDATE " . $dbprefix . "config SET config_value = " . $db->qstr($siteUrl)
-      . " WHERE config_name = 'site_url' AND config_value = ''");
+    if (!$db->Execute("UPDATE " . $dbprefix . "config SET config_value = " . $db->qstr($siteUrl)
+      . " WHERE config_name = 'site_url' AND config_value = ''")) {
+      dPmsg('Warning: could not set site_url: ' . $db->ErrorMsg());
+    }
   }
 
   dPmsg('Updating version information');

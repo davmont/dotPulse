@@ -23,6 +23,7 @@ require(DP_BASE_DIR.'/modules/ticketsmith/common.inc.php');
 $title = "Post Comment";
 
 /* prepare ticket parent */
+$ticket_parent = (int)dPgetParam($_POST, 'ticket_parent', 0);
 if (!$ticket_parent) {
     $ticket_parent = $ticket;
 }
@@ -35,7 +36,9 @@ $dbprefix = dPgetConfig('dbprefix','');
 if (@$comment) {
 
     /* prepare fields */
-    list($author_name, $author_email) = query2array("SELECT CONCAT_WS(' ',contact_first_name,contact_last_name) as name, contact_email as email FROM {$dbprefix}users u LEFT JOIN {$dbprefix}contacts ON u.user_contact = contact_id WHERE user_id = " . (int)$AppUI->user_id);
+    $author_row = query2array("SELECT CONCAT_WS(' ',contact_first_name,contact_last_name) as name, contact_email as email FROM {$dbprefix}users u LEFT JOIN {$dbprefix}contacts ON u.user_contact = contact_id WHERE user_id = " . (int)$AppUI->user_id);
+    $author_name = is_array($author_row) ? (string)($author_row[0] ?? '') : '';
+    $author_email = is_array($author_row) ? (string)($author_row[1] ?? '') : '';
     $subject = query2result("SELECT subject FROM {$dbprefix}tickets WHERE ticket = " . (int)$ticket_parent);
     $timestamp = time();
 
@@ -78,8 +81,10 @@ if (@$comment) {
     /* determine poster */
     print("<tr>\n");
     print("<td align=\"left\"><strong>".$AppUI->_('From')."</strong></td>");
-    list($author_name, $author_email) = query2array("SELECT CONCAT_WS(' ',contact_first_name,contact_last_name) as name, contact_email as email FROM {$dbprefix}users u LEFT JOIN {$dbprefix}contacts c ON u.user_contact = c.contact_id WHERE user_id = '$AppUI->user_id'");
-    print("<td align=\"left\">" . $author_name . " &lt;" . $author_email . "&gt;</td>\n");
+    $author_row = query2array("SELECT CONCAT_WS(' ',contact_first_name,contact_last_name) as name, contact_email as email FROM {$dbprefix}users u LEFT JOIN {$dbprefix}contacts c ON u.user_contact = c.contact_id WHERE user_id = " . (int)$AppUI->user_id);
+    $author_name = is_array($author_row) ? (string)($author_row[0] ?? '') : '';
+    $author_email = is_array($author_row) ? (string)($author_row[1] ?? '') : '';
+    print("<td align=\"left\">" . htmlspecialchars($author_name, ENT_QUOTES, 'UTF-8') . " &lt;" . htmlspecialchars($author_email, ENT_QUOTES, 'UTF-8') . "&gt;</td>\n");
     print("</tr>");
 
     /* output textarea */

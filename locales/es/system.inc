@@ -328,7 +328,7 @@
 "show_all_tasks_title"=>"Mostrar las Tareas de Otros Usuarios",
 "show_all_tasks_tooltip"=>"Controla si se pueden visualizar tareas de otros usuarios.",
 "site_url_title"=>"Dirección del sitio",
-"site_url_tooltip"=>"La dirección con la que se abre dotPulse, por ejemplo https://proyectos.example.com/dotpulse. Los enlaces de los correos y de los mensajes de chat empiezan por ella, y los correos para restablecer la contraseña solo se envían si está definida.",
+"site_url_tooltip"=>"La dirección con la que se abre dotPulse, por ejemplo https://proyectos.example.com/dotpulse. Los enlaces de los correos empiezan por ella, y los correos para restablecer la contraseña solo se envían si está definida.",
 "site_domain_title"=>"Dominio",
 "site_domain_tooltip"=>"El dominio indicado aquí es usado para generar una dirección de correo electrónico si una dirección incompleta ha sido entrada en el registro del usuario.",
 "sl"=>"Sloveno",

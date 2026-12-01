@@ -391,7 +391,7 @@ You can only have 1 character within a string, so 2d4h is NOT valid, but 28h is.
 "show_all_tasks_title"=>"Show Other Users\' Tasks",
 "show_all_tasks_tooltip"=>"Controls viewing of tasks that belong to other users.",
 "site_url_title"=>"Site address",
-"site_url_tooltip"=>"The address people open dotPulse with, for example https://projects.example.com/dotpulse. Links in email and chat messages start with it, and password reset mails are only sent when it is set.",
+"site_url_tooltip"=>"The address people open dotPulse with, for example https://projects.example.com/dotpulse. Links in email start with it, and password reset mails are only sent when it is set.",
 "site_domain_title"=>"Site Domain",
 "site_domain_tooltip"=>"The domain set here is used to generate an email address if an incomplete address has been entered in the user\'s record.",
 "sl"=>"Slovenian",
