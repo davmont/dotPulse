@@ -44,6 +44,7 @@ if (!$rc) {
 	$message .= "\n--$boundary\n";
 	$message .= "Content-disposition: inline\n";
 	$message .= "Content-type: text/html\n\n";
+	$safeLinkBase = htmlspecialchars(dPlinkBase(), ENT_QUOTES, 'UTF-8');
 	$message .= "<html>\n";
 	$message .= "<head>\n";
 	$message .= "<style>\n";
@@ -57,7 +58,7 @@ if (!$rc) {
 	$message .= "\n";
 	$message .= "<table border='0' cellpadding='4' cellspacing='1'>\n";
 	$message .= "	<tr>\n";
-	$message .= "	<td valign='top'><img src=" . dPlinkBase() . "/images/icons/ticketsmith.gif alt='' border='0' width='42' height='42'></td>\n";
+	$message .= "	<td valign='top'><img src='" . $safeLinkBase . "/images/icons/ticketsmith.gif' alt='' border='0' width='42' height='42'></td>\n";
 	$message .= "		<td nowrap='nowrap'><span class='title'>" . $AppUI->_('Trouble Ticket Management - New Ticket') . "</span></td>\n";
 	$message .= "		<td valign='top' align='right' width='100%'>&nbsp;</td>\n";
 	$message .= "	</tr>\n";
@@ -77,7 +78,7 @@ if (!$rc) {
 	$message .= "	</tr>\n";
 	$message .= "	<tr>\n";
 	$message .= "		<td bgcolor='white' nowrap='nowrap'><font face='arial,san-serif' size='2'>" . $AppUI->_('View') . ":</font></td>\n";
-	$message .= "		<td bgcolor='white' nowrap='nowrap'><a href=\"" . dPlinkBase() . "/?m=ticketsmith&amp;a=view&amp;ticket=$ticket\"><font face='arial,sans-serif' size='2'>" . dPlinkBase() . "/?m=ticketsmith&amp;a=view&amp;ticket=$ticket</font></a></td>\n";
+	$message .= "		<td bgcolor='white' nowrap='nowrap'><a href=\"" . $safeLinkBase . "/?m=ticketsmith&amp;a=view&amp;ticket=$ticket\"><font face='arial,sans-serif' size='2'>" . $safeLinkBase . "/?m=ticketsmith&amp;a=view&amp;ticket=$ticket</font></a></td>\n";
 	$message .= "	</tr>\n";
 	$message .= "</table>\n";
 	$message .= "</body>\n";

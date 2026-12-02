@@ -213,6 +213,7 @@ INSERT INTO `%dbprefix%config` (`config_name`, `config_value`, `config_group`, `
   SELECT 'site_url', '', '', 'text' FROM DUAL
   WHERE NOT EXISTS (SELECT 1 FROM `%dbprefix%config` WHERE `config_name` = 'site_url');
 UPDATE `%dbprefix%files` SET `file_name` = REPLACE(REPLACE(REPLACE(REPLACE(`file_name`, CHAR(13), ''), CHAR(10), ''), CHAR(9), ''), CHAR(0), '');
+UPDATE `%dbprefix%files` SET `file_name` = 'file' WHERE `file_name` = '';
 
 # 20261201
 # Indexes for columns that permission checks, lists and the dashboard search by
