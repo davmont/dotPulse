@@ -29,10 +29,13 @@ tables keep working unchanged.
 
 Work happens on the **`devel`** branch; **`master`** only receives stable releases.
 
-- Current release: **dotPulse 3.3.3**, a security release: files denied to a user one by
-  one were still listed to them, and could be downloaded when they could see no other file
-  ([release notes v3.3.3](docs/release-notes/v3.3.3.md)).
-- Previous releases: 3.3.2, a security release for LDAP login: people disabled in the
+- Current release: **dotPulse 3.3.4**, a security release: SQL injection through the
+  calendar clash page and ticket comments, script injection through file names, and password
+  reset links that could be pointed at another site
+  ([release notes v3.3.4](docs/release-notes/v3.3.4.md)).
+- Previous releases: 3.3.3, a security release: files denied to a user one by one were
+  still listed to them, and could be downloaded when they could see no other file
+  ([release notes v3.3.3](docs/release-notes/v3.3.3.md)); 3.3.2, a security release for LDAP login: people disabled in the
   directory could still log in with an old password
   ([release notes v3.3.2](docs/release-notes/v3.3.2.md)); 3.3.1, a security release: any user of the type "Administrator" (every
   LDAP-created user) could set any account's password, and rules on other records granted

@@ -46,6 +46,15 @@ foreach (array_unique($shown) as $name) {
 	} else if ($value === null) {
 		continue;
 	}
+	// E-mailed links start with the site address: empty, or a web address.
+	if ($name == 'site_url') {
+		$value = rtrim(trim((string)$value), '/');
+		if ($value !== '' && !dPvalidSiteUrl($value)) {
+			$AppUI->setMsg($AppUI->_($name . '_title') . ': ' . $AppUI->_('write the address people open dotPulse with, starting with http:// or https://'), UI_MSG_ERROR, true);
+			$errors++;
+			continue;
+		}
+	}
 	if ((string)$value === (string)$row['config_value']) {
 		continue;
 	}
@@ -57,15 +66,6 @@ foreach (array_unique($shown) as $name) {
 		$AppUI->setMsg($AppUI->_($name . '_title') . ': ' . $AppUI->_('write a number of seconds (at least 60), or a number followed by h, d, m (30 days) or y'), UI_MSG_ERROR, true);
 		$errors++;
 		continue;
-	}
-	// E-mailed links start with the site address: empty, or a web address.
-	if ($name == 'site_url') {
-		$value = rtrim(trim((string)$value), '/');
-		if ($value !== '' && !dPvalidSiteUrl($value)) {
-			$AppUI->setMsg($AppUI->_($name . '_title') . ': ' . $AppUI->_('write the address people open dotPulse with, starting with http:// or https://'), UI_MSG_ERROR, true);
-			$errors++;
-			continue;
-		}
 	}
 	$obj->config_id = (int)$row['config_id'];
 	$obj->config_name = $name;

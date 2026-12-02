@@ -51,7 +51,7 @@ if (!headers_sent()) {
 // the same way do_install_db.php computes the site URL.
 if (!defined('DP_BASE_URL')) {
 	$installerBaseUrl = (((isset($_SERVER['HTTPS']) && $_SERVER['HTTPS'] != 'off')
-		|| (isset($_SERVER['HTTP_X_FORWARDED_PROTO']) && strtolower((string)$_SERVER['HTTP_X_FORWARDED_PROTO']) == 'https'))
+		|| (isset($_SERVER['HTTP_X_FORWARDED_PROTO']) && strtolower(trim(explode(',', (string)$_SERVER['HTTP_X_FORWARDED_PROTO'])[0])) == 'https'))
 		? 'https://' : 'http://')
 		. (isset($_SERVER['HTTP_HOST']) ? $_SERVER['HTTP_HOST'] : getenv('HTTP_HOST'))
 		. dirname(dirname(isset($_SERVER['SCRIPT_NAME']) ? $_SERVER['SCRIPT_NAME'] : getenv('SCRIPT_NAME')));
