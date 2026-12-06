@@ -511,27 +511,30 @@ class DBQuery
 	}
 
 	/**
-	 * The select statement. With $count, the statement that counts its rows: the same query
+	 * The statement that counts the rows of the select (for includeCount()): the same query
 	 * without ORDER BY, selecting only 1 (columns of joined tables may share names, which a
 	 * derived table refuses), inside SELECT COUNT(*). The column list stays when it decides
 	 * the rows: DISTINCT, or an aggregate without GROUP BY (one row).
+	 * A method of its own: add-ons call prepareSelect() with an argument it ignores.
 	 */
-	function prepareSelect($count = false)
+	function prepareCountSelect()
 	{
-		if ($count) {
-			$fields = is_array($this->query) ? implode(',', $this->query) : (string)$this->query;
-			$keep = preg_match('/\bDISTINCT\b/i', $fields)
-				|| (empty($this->group_by)
-					&& preg_match('/\b(COUNT|SUM|AVG|MIN|MAX|GROUP_CONCAT|STD|STDDEV|VARIANCE)\s*\(/i', $fields));
-			$saved = array($this->query, $this->order_by);
-			if (!$keep) {
-				$this->query = '1';
-			}
-			$this->order_by = null;
-			$inner = $this->prepareSelect();
-			list($this->query, $this->order_by) = $saved;
-			return ($inner === false) ? false : 'SELECT COUNT(*) FROM (' . $inner . ') AS dp_count';
+		$fields = is_array($this->query) ? implode(',', $this->query) : (string)$this->query;
+		$keep = preg_match('/\bDISTINCT\b/i', $fields)
+			|| (empty($this->group_by)
+				&& preg_match('/\b(COUNT|SUM|AVG|MIN|MAX|GROUP_CONCAT|STD|STDDEV|VARIANCE)\s*\(/i', $fields));
+		$saved = array($this->query, $this->order_by);
+		if (!$keep) {
+			$this->query = '1';
 		}
+		$this->order_by = null;
+		$inner = $this->prepareSelect();
+		list($this->query, $this->order_by) = $saved;
+		return ($inner === false) ? false : 'SELECT COUNT(*) FROM (' . $inner . ') AS dp_count';
+	}
+
+	function prepareSelect()
+	{
 		$q = 'SELECT ';
 		if (isset($this->query)) {
 			if (is_array($this->query)) {
@@ -712,7 +715,7 @@ class DBQuery
 		$ADODB_FETCH_MODE = $style;
 		$this->clearQuery();
 		$this->_found_rows = null;
-		if ($this->include_count && $this->type == 'select' && ($cq = $this->prepareSelect(true))) {
+		if ($this->include_count && $this->type == 'select' && ($cq = $this->prepareCountSelect())) {
 			$found = $db->GetOne($cq, $this->params);
 			dPrequestCache::note($cq);
 			$this->_found_rows = ($found === false) ? false : (int)$found;

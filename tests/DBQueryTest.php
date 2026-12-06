@@ -139,11 +139,13 @@ class DBQueryTest extends TestCase {
         $q->addOrder('history_date DESC');
         $q->setLimit(20, 40);
         $this->assertEquals('SELECT COUNT(*) FROM (SELECT 1 FROM (dp_history as h) LEFT JOIN dp_users AS u ON u.user_id = h.history_user'
-            . ' WHERE h.history_table = \'tasks\') AS dp_count', $q->prepareSelect(true));
+            . ' WHERE h.history_table = \'tasks\') AS dp_count', $q->prepareCountSelect());
         // The query itself is unchanged.
         $sql = $q->prepareSelect();
         $this->assertEquals(false, stripos($sql, 'SQL_CALC_FOUND_ROWS'));
         $this->assertRegexp('/^SELECT h\.\*, u\.\* FROM .* ORDER BY history_date DESC$/', $sql);
+        // Add-ons call prepareSelect($q): the argument is ignored, it never means "count".
+        $this->assertEquals($sql, call_user_func(array($q, 'prepareSelect'), $q));
         // includeCount() is for the next query only.
         $q->clear();
         $this->assertEquals(false, $q->include_count);
@@ -155,20 +157,20 @@ class DBQueryTest extends TestCase {
         $q->addQuery('f.file_project');
         $q->addGroup('f.file_project');
         $this->assertEquals('SELECT COUNT(*) FROM (SELECT 1 FROM (dp_files as f) GROUP BY f.file_project) AS dp_count',
-            $q->prepareSelect(true));
+            $q->prepareCountSelect());
 
         $q->clear();
         $q->addTable('files', 'f');
         $q->addQuery('DISTINCT f.file_project');
         $this->assertEquals('SELECT COUNT(*) FROM (SELECT DISTINCT f.file_project FROM (dp_files as f)) AS dp_count',
-            $q->prepareSelect(true));
+            $q->prepareCountSelect());
 
         // An aggregate without GROUP BY is one row.
         $q->clear();
         $q->addTable('files', 'f');
         $q->addQuery('SUM(f.file_size) AS total');
         $this->assertEquals('SELECT COUNT(*) FROM (SELECT SUM(f.file_size) AS total FROM (dp_files as f)) AS dp_count',
-            $q->prepareSelect(true));
+            $q->prepareCountSelect());
     }
 }
 

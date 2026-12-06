@@ -156,7 +156,7 @@ if ($showPinned) {
 	$q->addWhere('task_pinned = 1');
 }
 if (!$showEmptyDate) {
-	$q->addWhere("ta.task_start_date != '' AND ta.task_start_date != '0000-00-00 00:00:00'");
+	$q->addWhere("ta.task_start_date != '0000-00-00 00:00:00'"); // not != '': MySQL 8 refuses it
 }
 
 
