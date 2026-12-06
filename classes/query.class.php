@@ -60,6 +60,7 @@ class DBQuery
 	var $_table_prefix;
 	var $_query_id = null;
 	var $_old_style = null;
+	var $_found_rows = null;
 	var $params = array();
 	var $w_params = array();
 	var $v_params = array();
@@ -95,6 +96,8 @@ class DBQuery
 		$this->params = array();
 		$this->w_params = array();
 		$this->v_params = array();
+		// includeCount() is for the next query only; foundRows() still answers for it.
+		$this->include_count = false;
 		if ($this->_query_id) {
 			$this->_query_id->Close();
 		}
@@ -441,8 +444,9 @@ class DBQuery
 	}
 
 	/**
-	 * Set include count feature, grabs the count of rows that
-	 * would have been returned had no limit been set.
+	 * The next select also counts the rows it would return without its limit; read the
+	 * number with foundRows(), also after loadList(). The count is a COUNT(*) query of its
+	 * own: SQL_CALC_FOUND_ROWS and FOUND_ROWS() are deprecated in MySQL 8.
 	 */
 	function includeCount()
 	{
@@ -506,12 +510,29 @@ class DBQuery
 		dprint(__FILE__, __LINE__, 2, $q);
 	}
 
-	function prepareSelect()
+	/**
+	 * The select statement. With $count, the statement that counts its rows: the same query
+	 * without ORDER BY, selecting only 1 (columns of joined tables may share names, which a
+	 * derived table refuses), inside SELECT COUNT(*). The column list stays when it decides
+	 * the rows: DISTINCT, or an aggregate without GROUP BY (one row).
+	 */
+	function prepareSelect($count = false)
 	{
-		$q = 'SELECT ';
-		if ($this->include_count) {
-			$q .= 'SQL_CALC_FOUND_ROWS ';
+		if ($count) {
+			$fields = is_array($this->query) ? implode(',', $this->query) : (string)$this->query;
+			$keep = preg_match('/\bDISTINCT\b/i', $fields)
+				|| (empty($this->group_by)
+					&& preg_match('/\b(COUNT|SUM|AVG|MIN|MAX|GROUP_CONCAT|STD|STDDEV|VARIANCE)\s*\(/i', $fields));
+			$saved = array($this->query, $this->order_by);
+			if (!$keep) {
+				$this->query = '1';
+			}
+			$this->order_by = null;
+			$inner = $this->prepareSelect();
+			list($this->query, $this->order_by) = $saved;
+			return ($inner === false) ? false : 'SELECT COUNT(*) FROM (' . $inner . ') AS dp_count';
 		}
+		$q = 'SELECT ';
 		if (isset($this->query)) {
 			if (is_array($this->query)) {
 				$inselect = false;
@@ -690,6 +711,12 @@ class DBQuery
 
 		$ADODB_FETCH_MODE = $style;
 		$this->clearQuery();
+		$this->_found_rows = null;
+		if ($this->include_count && $this->type == 'select' && ($cq = $this->prepareSelect(true))) {
+			$found = $db->GetOne($cq, $this->params);
+			dPrequestCache::note($cq);
+			$this->_found_rows = ($found === false) ? false : (int)$found;
+		}
 		if ($q = $this->prepare()) {
 			dprint(__FILE__, __LINE__, 7, "executing query($q)");
 			if ($debug) {
@@ -991,17 +1018,16 @@ class DBQuery
 	}
 	//2}}}
 
+	/**
+	 * After includeCount(): the rows the last select would return without its limit.
+	 * Otherwise the rows of the open result of exec(), false when there is none.
+	 */
 	function foundRows()
 	{
-		global $db;
-		$result = false;
-		if ($this->include_count) {
-			if ($qid = $db->Execute('SELECT FOUND_ROWS() as rc')) {
-				$data = $qid->FetchRow();
-				$result = isset($data['rc']) ? $data['rc'] : $data[0];
-			}
+		if ($this->_found_rows !== null) {
+			return $this->_found_rows;
 		}
-		return $result;
+		return $this->_query_id ? $this->_query_id->RecordCount() : false;
 	}
 
 	function quote($string)
