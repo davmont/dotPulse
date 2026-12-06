@@ -84,6 +84,26 @@ jobs:
         if: failure()
         run: docker compose -f docker/compose.yml logs web | tail -200
 
+  # The installer and the smoke test on the other supported database servers (audit-smoke
+  # uses MariaDB 10.11): the oldest and newest MariaDB and MySQL releases still in use.
+  database-servers:
+    name: Install and smoke test on ${{ matrix.db }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        db: ['mariadb:10.6', 'mariadb:11.8', 'mysql:8.0', 'mysql:8.4']
+    env:
+      DB_IMAGE: ${{ matrix.db }}
+    steps:
+      - uses: actions/checkout@v7
+      - run: make audit-smoke
+      - name: Database and web server logs
+        if: failure()
+        run: |
+          docker compose -f docker/compose.yml logs db | tail -100
+          docker compose -f docker/compose.yml logs web | tail -200
+
   audit-full:
     name: Module install/use/remove, SQL errors, PHP warnings, layout (docker/tests)
     runs-on: ubuntu-latest

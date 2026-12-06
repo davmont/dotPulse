@@ -66,7 +66,7 @@ function dPcheckExistingDB($conf)
 	global $AppUI, $ADODB_FETCH_MODE;
 	$AppUI = new InstallerUI;
 
-	$ado = NewADOConnection($conf['dbtype'] ? $conf['dbtype'] : 'mysql');
+	$ado = NewADOConnection('mysqli'); // the only driver dotPulse supports, whatever dbtype says
 	if (empty($ado))
 		return false;
 	$db = $ado->Connect($conf['dbhost'], $conf['dbuser'], $conf['dbpass']);

@@ -96,7 +96,7 @@ CREATE TABLE IF NOT EXISTS `dotp_budget` (
   `intangible_operation` decimal(15,2) DEFAULT 0.00,
   `service_operation` decimal(15,2) DEFAULT 0.00,
   PRIMARY KEY (`budget_id`)
-) ENGINE=MyISAM DEFAULT CHARSET=latin1 COLLATE=latin1_swedish_ci;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
 LOCK TABLES `dotp_budget` WRITE;

@@ -54,7 +54,7 @@ class dPacl extends gacl_api
 		if (!(is_array($opts))) {
 			$opts = array();
 		}
-		$opts['db_type'] = dPgetConfig('dbtype');
+		$opts['db_type'] = dPdbDriver();
 		$opts['db_host'] = dPgetConfig('dbhost');
 		$opts['db_user'] = dPgetConfig('dbuser');
 		$opts['db_password'] = dPgetConfig('dbpass');

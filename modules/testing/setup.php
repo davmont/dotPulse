@@ -84,7 +84,7 @@ class CSetupTesting {
   	"PRIMARY KEY  (`unittest_id`), ".
   	"KEY `project_id` (`unittest_project_id`), ".
   	"KEY `task_id` (`unittest_task_id`) ".
-		") ENGINE=MyISAM AUTO_INCREMENT=1 ; ";
+		") ENGINE=InnoDB AUTO_INCREMENT=1 ; ";
         
 
 		db_exec( $sql ); db_error();						// execute the queryString

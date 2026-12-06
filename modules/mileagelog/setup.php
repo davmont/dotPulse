@@ -55,7 +55,7 @@ class CSetupMileageLog {
 			  `mileage_log_od_end` int(11) NOT NULL default '0',
 			  `mileage_log_miles` int(11) NOT NULL default '0',
 			  PRIMARY KEY (mileage_log_id)
-			) ENGINE=MyISAM";
+			) ENGINE=InnoDB";
 
 		$bulk_sql[] = "
 			CREATE TABLE {$dbprefix}mileage_log_purpose (
@@ -65,7 +65,7 @@ class CSetupMileageLog {
 			  `mileage_log_purpose_relation_type` int(11) NOT NULL default '0',
 			  `mileage_log_purpose_note` varchar(255) NOT NULL default '',
 			  PRIMARY KEY (mileage_log_purpose_id)
-			) ENGINE=MyISAM";
+			) ENGINE=InnoDB";
 
     foreach ($bulk_sql as $s) {
       db_exec($s);

@@ -97,7 +97,7 @@ class CSetupFinances {
 				  `intangible_operation` decimal(15,2) DEFAULT '0',
 				  `service_operation` decimal(15,2) DEFAULT '0',
 				  PRIMARY KEY (`budget_id`)
-				) ENGINE=MyISAM AUTO_INCREMENT=7 ;");
+				) ENGINE=InnoDB AUTO_INCREMENT=7 ;");
 		if ($q -> exec()) {
 			return null;
 		}

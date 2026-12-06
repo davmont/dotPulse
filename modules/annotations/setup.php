@@ -92,7 +92,7 @@ class CSetupAnnotations {
 			", annotation_team TEXT NULL ".
 			", annotation_subject TEXT NULL ".
 			", PRIMARY KEY  (annotation_id)" .			
-			") ENGINE=MyISAM;");
+			") ENGINE=InnoDB;");
 		$ok = $ok && $q->exec();
 		
 		// Create History table
@@ -124,7 +124,7 @@ class CSetupAnnotations {
 				 annotation_history_must_rationale text,
 				 annotation_history_project int(11) NOT NULL,
 				  PRIMARY KEY  (annotation_history_id)
-				) ENGINE=MyISAM ;');
+				) ENGINE=InnoDB ;');
 
 		$ok = $ok && $q -> exec();
 		db_error();

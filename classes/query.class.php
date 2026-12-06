@@ -509,7 +509,7 @@ class DBQuery
 	function prepareSelect()
 	{
 		$q = 'SELECT ';
-		if ($this->include_count && strpos(dPgetConfig('dbtype'), 'mysql') !== false) {
+		if ($this->include_count) {
 			$q .= 'SQL_CALC_FOUND_ROWS ';
 		}
 		if (isset($this->query)) {
@@ -996,22 +996,9 @@ class DBQuery
 		global $db;
 		$result = false;
 		if ($this->include_count) {
-			if (strpos(dPgetConfig('dbtype'), 'mysql') !== false) {
-				if ($qid = $db->Execute('SELECT FOUND_ROWS() as rc')) {
-					$data = $qid->FetchRow();
-					$result = isset($data['rc']) ? $data['rc'] : $data[0];
-				}
-			} else {
-				$saved_limit = $this->limit;
-				$saved_offset = $this->offset;
-				$this->limit = null;
-				$this->offset = -1;
-				$q = $this->prepareSelect();
-				if ($qid = $db->Execute($q, $this->params)) {
-					$result = $qid->RecordCount();
-				}
-				$this->limit = $saved_limit;
-				$this->offset = $saved_offset;
+			if ($qid = $db->Execute('SELECT FOUND_ROWS() as rc')) {
+				$data = $qid->FetchRow();
+				$result = isset($data['rc']) ? $data['rc'] : $data[0];
 			}
 		}
 		return $result;

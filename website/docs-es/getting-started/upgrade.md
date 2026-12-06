@@ -81,6 +81,7 @@ La versión 3.0.0 es donde dotPulse se separó de dotProject. Lea [sus notas de 
 - **El restablecimiento de contraseña** ahora envía por correo un enlace de un solo uso válido durante una hora, en lugar de una contraseña nueva.
 - **El inicio de sesión con PostNuke** ha desaparecido (desde 3.2.0). Los usuarios que entraban a través de PostNuke se ponen una contraseña de dotPulse con el enlace de contraseña olvidada de la página de inicio de sesión.
 - **Mantis.** El módulo Mantis ahora usa la REST API de MantisBT. Cada usuario introduce una vez su token de API de MantisBT.
+- **Tablas.** La actualización convierte las tablas MyISAM a InnoDB. El juego de caracteres de las tablas y de la conexión se mantiene, así que el texto existente se lee como antes.
 
 Después de la actualización, además:
 

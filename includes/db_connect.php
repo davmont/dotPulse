@@ -25,9 +25,7 @@ db_connect(
 
 
 // Quick hack to ensure MySQL behaves itself (#2323)
-if (strpos(dPgetConfig('dbtype'), 'mysql') !== false) {
-	$db->Execute("SET sql_mode := ''");
-}
+$db->Execute("SET sql_mode := ''");
 
 /*
  * Having successfully established the database connection now,

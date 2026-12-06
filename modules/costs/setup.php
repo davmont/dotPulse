@@ -74,7 +74,7 @@ class SSetupCosts {
                         cost_value_total decimal (9,2),
 			primary key (cost_id),
                         foreign key (cost_project_id) references `dotp_projects`(project_id)
-		)ENGINE=MYISAM";
+		) ENGINE=InnoDB";
         if (!costsTableExists('costs')) {
             $q->createTable('costs');
             $q->createDefinition($sql);
@@ -95,7 +95,7 @@ class SSetupCosts {
 			primary key (budget_reserve_id),
 			foreign key (budget_reserve_project_id) references `dotp_projects`(project_id),
                         foreign key (budget_reserve_risk_id) references `dotp_risks` (risk_id)
-		)ENGINE=MYISAM";
+		) ENGINE=InnoDB";
         if ($ok && !costsTableExists('budget_reserve')) {
             $q->createTable('budget_reserve');
             $q->createDefinition($sql);
@@ -112,7 +112,7 @@ class SSetupCosts {
                         budget_total decimal(9,2) not null,
                         primary key (budget_id),
 			foreign key (budget_project_id) references `dotp_projects`(project_id)
-		)ENGINE=MYISAM";
+		) ENGINE=InnoDB";
         // Was 'budget', which the finances module also creates (other columns).
         costsMoveBudgetTable();
         if (!costsTableExists('costs_budget')) {

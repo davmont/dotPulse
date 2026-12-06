@@ -172,6 +172,18 @@ if ($dbc && ($do_db || $do_db_cfg)) {
 
   // For some reason a db->SelectDB call here doesn't work.
   $db->Execute('USE `' . $dbname . '`');
+
+  // A new install keeps its text in utf8mb4 (any language) when the database uses it or can
+  // be changed to it. An upgrade keeps the site's setting: text stored through the server's
+  // default connection (often latin1) would show garbled through a utf8mb4 one.
+  $dbcharset = ($mode == 'install')
+    ? (dPinstallUseUtf8mb4($db, $dbname) ? 'utf8mb4' : '')
+    : dPinstallerConfigValue('dbcharset');
+  if ($dbcharset !== '' && !$db->setCharSet($dbcharset)) {
+    dPmsg('Could not set the connection character set to ' . $dbcharset);
+    $dbcharset = '';
+  }
+  $dPconfig['dbcharset'] = $dbcharset; // for the upgrade code's own connection
   $db_version = InstallGetVersion($mode, $db);
 
   $code_updated = '';
@@ -298,6 +310,9 @@ $config .= '$dPconfig[\'dbprefix\'] = ' . var_export($dbprefix, true) . ';' . "\
 $config .= '$dPconfig[\'dbuser\'] = ' . var_export($dbuser, true) . ';' . "\n";
 $config .= '$dPconfig[\'dbpass\'] = ' . var_export($dbpass, true) . ';' . "\n";
 $config .= '$dPconfig[\'dbpersist\'] = ' . ($dbpersist ? 'true' : 'false') . ";\n";
+if (!empty($dbcharset)) {
+  $config .= '$dPconfig[\'dbcharset\'] = ' . var_export($dbcharset, true) . ';' . "\n";
+}
 $config .= '$dPconfig[\'root_dir\'] = DP_BASE_DIR;' . "\n";
 $config .= '$dPconfig[\'base_url\'] = DP_BASE_URL;' . "\n";
 $config .= '?>';
