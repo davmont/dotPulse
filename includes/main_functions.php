@@ -1956,9 +1956,13 @@ function dPconvertTablesToInnoDB()
 			(string)@file_get_contents(DP_BASE_DIR . '/db/dotproject.sql'), $m);
 		$tables = array_values(array_intersect($tables, $m[1]));
 	}
+	// $db->Execute(), not db_exec(): on an error that one runs the statement again and
+	// prints a script that reloads the page, in the middle of the installer's output.
+	global $db;
 	$failed = array();
 	foreach ((array)$tables as $table) {
-		if (!db_exec('ALTER TABLE `' . str_replace('`', '', $table) . '` ENGINE=InnoDB')) {
+		if (!$db->Execute('ALTER TABLE `' . str_replace('`', '', $table) . '` ENGINE=InnoDB')) {
+			dprint(__FILE__, __LINE__, 0, 'Could not convert ' . $table . ' to InnoDB: ' . $db->ErrorMsg());
 			$failed[] = $table;
 		}
 	}

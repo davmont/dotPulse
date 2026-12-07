@@ -245,7 +245,7 @@ switch ($f) {
 		// patch 2.12.04 finish date required to be consider finish
 		$where .= (' AND task_project = prj.project_id AND ut3.user_id = ' . $user_id
 			. ' AND ut3.task_id = tsk.task_id '
-			. "AND (task_percent_complete < 100 OR task_end_date = '0000-00-00 00:00:00') " // no end date (MySQL 8 refuses '')
+			. "AND (task_percent_complete < 100 OR task_end_date IS NULL OR task_end_date = '0000-00-00 00:00:00') " // no end date (not = '': MySQL 8 refuses it)
 			. 'AND prj.project_status <> 7 AND prj.project_status <> 4 '
 			. 'AND prj.project_status <> 5');
 		break;
@@ -253,7 +253,7 @@ switch ($f) {
 		// patch 2.12.04 finish date required to be consider finish
 		// patch 2.12.04 2, also show unassigned tasks
 		$where .= (' AND task_project = prj.project_id '
-			. "AND (task_percent_complete < 100 OR task_end_date = '0000-00-00 00:00:00') " // no end date (MySQL 8 refuses '')
+			. "AND (task_percent_complete < 100 OR task_end_date IS NULL OR task_end_date = '0000-00-00 00:00:00') " // no end date (not = '': MySQL 8 refuses it)
 			. 'AND prj.project_status <> 7 AND prj.project_status <> 4 '
 			. 'AND prj.project_status <> 5');
 		break;

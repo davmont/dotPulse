@@ -515,6 +515,9 @@ class DBQuery
 	 * without ORDER BY, selecting only 1 (columns of joined tables may share names, which a
 	 * derived table refuses), inside SELECT COUNT(*). The column list stays when it decides
 	 * the rows: DISTINCT, or an aggregate without GROUP BY (one row).
+	 * Queries this cannot count, which exec() then counts the slow way: a GROUP BY or
+	 * HAVING that names a column alias (gone with the column list), and DISTINCT over
+	 * columns of joined tables that share a name (a derived table refuses duplicates).
 	 * A method of its own: add-ons call prepareSelect() with an argument it ignores.
 	 */
 	function prepareCountSelect()
@@ -718,6 +721,16 @@ class DBQuery
 		if ($this->include_count && $this->type == 'select' && ($cq = $this->prepareCountSelect())) {
 			$found = $db->GetOne($cq, $this->params);
 			dPrequestCache::note($cq);
+			if ($found === false) {
+				// The count refused (see prepareCountSelect()): count the rows of the whole
+				// query instead, slower but right.
+				dprint(__FILE__, __LINE__, 0, "count query failed($cq) - error was: " . $db->ErrorMsg());
+				$rs = $db->Execute($this->prepareSelect(), $this->params);
+				$found = $rs ? $rs->RecordCount() : false;
+				if ($rs) {
+					$rs->Close();
+				}
+			}
 			$this->_found_rows = ($found === false) ? false : (int)$found;
 		}
 		if ($q = $this->prepare()) {

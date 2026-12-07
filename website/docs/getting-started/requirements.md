@@ -37,7 +37,7 @@ Run PHP as an Apache module or through PHP-FPM. The installer warns that plain C
 
 ## Database
 
-You need **MySQL 8.0 or later, or MariaDB 10.6 or later**. dotPulse connects through the `mysqli` driver. Each change is tested on MariaDB 10.6, 10.11 and 11.8, and on MySQL 8.0 and 8.4. Other databases, such as PostgreSQL, SQLite or SQL Server, are not supported.
+You need **MySQL 8.0 or later, or MariaDB 10.6 or later**. dotPulse connects through the `mysqli` driver. Each change is tested on MariaDB 10.6, 10.11 and 11.8 and on MySQL 8.0 and 8.4 (installer, upgrade and core), and every add-on module on MariaDB 10.11 and MySQL 8.4. Other databases, such as PostgreSQL, SQLite or SQL Server, are not supported.
 
 Create a database user for dotPulse. The installer can create the database itself if that user may create databases; otherwise create an empty database first and give the user full rights on it.
 

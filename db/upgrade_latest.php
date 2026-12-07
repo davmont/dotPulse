@@ -194,7 +194,7 @@ function dPupgrade($from_version, $to_version, $last_updated) {
 			$failed = dPconvertTablesToInnoDB();
 			if ($failed && function_exists('dPmsg')) {
 				dPmsg('These tables stay MyISAM (dotPulse works with them, but InnoDB is safer): '
-					. implode(', ', $failed));
+					. htmlspecialchars(implode(', ', $failed), ENT_QUOTES, 'UTF-8'));
 			}
 		// Add new versions here.  Keep this message above the default label.
 		default:

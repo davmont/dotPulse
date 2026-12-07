@@ -37,7 +37,7 @@ Ejecute PHP como módulo de Apache o mediante PHP-FPM. El instalador avisa de qu
 
 ## Base de datos { #database }
 
-Necesita **MySQL 8.0 o posterior, o MariaDB 10.6 o posterior**. dotPulse se conecta mediante el controlador `mysqli`. Cada cambio se prueba en MariaDB 10.6, 10.11 y 11.8, y en MySQL 8.0 y 8.4. Otras bases de datos, como PostgreSQL, SQLite o SQL Server, no están soportadas.
+Necesita **MySQL 8.0 o posterior, o MariaDB 10.6 o posterior**. dotPulse se conecta mediante el controlador `mysqli`. Cada cambio se prueba en MariaDB 10.6, 10.11 y 11.8 y en MySQL 8.0 y 8.4 (instalador, actualización y núcleo), y cada módulo adicional en MariaDB 10.11 y MySQL 8.4. Otras bases de datos, como PostgreSQL, SQLite o SQL Server, no están soportadas.
 
 Cree un usuario de base de datos para dotPulse. El instalador puede crear la base de datos él mismo si ese usuario puede crear bases de datos; si no, cree antes una base de datos vacía y dé al usuario todos los permisos sobre ella.
 

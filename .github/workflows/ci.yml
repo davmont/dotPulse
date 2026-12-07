@@ -104,6 +104,38 @@ jobs:
           docker compose -f docker/compose.yml logs db | tail -100
           docker compose -f docker/compose.yml logs web | tail -200
 
+  # Every add-on on MySQL (audit-full runs them on MariaDB 10.11): installed, crawled, its
+  # forms saved, removed and reinstalled, with no SQL error or PHP warning. The layout
+  # checks (step 4) do not depend on the database and run in audit-full only.
+  addons-mysql:
+    name: Add-on modules on mysql:8.4 (docker/tests, steps 1 2 3 5)
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    env:
+      DB_IMAGE: mysql:8.4
+      STEPS: '1 2 3 5'
+      CHROME: /usr/bin/google-chrome
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - run: cd tools/browser && npm ci --no-audit --no-fund
+      - run: make audit-full
+      - name: Reports, database and web server logs
+        if: failure()
+        run: |
+          ls docker/.audit
+          docker compose -f docker/compose.yml logs db | tail -100
+          docker compose -f docker/compose.yml logs web | tail -300
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: addons-mysql-reports
+          path: docker/.audit/
+          include-hidden-files: true
+          retention-days: 7
+
   audit-full:
     name: Module install/use/remove, SQL errors, PHP warnings, layout (docker/tests)
     runs-on: ubuntu-latest

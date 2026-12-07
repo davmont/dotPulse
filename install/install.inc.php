@@ -213,13 +213,13 @@ function dPinstallUseUtf8mb4($db, $dbname) {
  $quoted = '`' . str_replace('`', '', $dbname) . '`';
  $charset = (string)$db->GetOne('SELECT @@character_set_database');
  if ($charset !== 'utf8mb4') {
-  dPmsg('The database uses ' . $charset . ': changing its default to utf8mb4');
+  dPmsg('The database uses ' . htmlspecialchars($charset, ENT_QUOTES, 'UTF-8') . ': changing its default to utf8mb4');
   $db->Execute('ALTER DATABASE ' . $quoted . ' CHARACTER SET utf8mb4');
   $db->Execute('USE ' . $quoted);
   $charset = (string)$db->GetOne('SELECT @@character_set_database');
  }
  if ($charset !== 'utf8mb4') {
-  dPmsg('The database stays ' . $charset . ' (the user may not change it). Ask your host to change it to utf8mb4 and install again, so that text in every language is stored as written.');
+  dPmsg('The database stays ' . htmlspecialchars($charset, ENT_QUOTES, 'UTF-8') . ' (the user may not change it). Ask your host to change it to utf8mb4 and install again, so that text in every language is stored as written.');
   return false;
  }
  return true;
