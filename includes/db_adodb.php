@@ -171,7 +171,9 @@ function db_fetch_object($qid ) {
 
 function db_escape($str) {
 	global $db;
-	return mb_substr($db->qstr($str), 1, -1);
+	// qstr(null) returns the bare word NULL, which has no quotes to strip:
+	// escape null as the empty string.
+	return mb_substr($db->qstr((string)$str), 1, -1);
 }
 
 function db_version() {
