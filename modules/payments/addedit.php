@@ -67,7 +67,8 @@ $sql ->addJoin('companies','comp','comp.company_id = inv.invoice_company');
 $sql -> addJoin('invoice_product','t1','inv.invoice_id = t1.product_invoice');
 $sql -> addWhere ('(invoice_owner='.$AppUI->user_id.' OR invoice_owner IS NULL OR invoice_owner = 0	)'.
                    "$company AND invoice_status = 0");
-$sql -> addGroup('invoice_id','invoice_due DESC');
+$sql -> addGroup('invoice_id');
+$sql -> addOrder('invoice_due DESC');
 
 $inv = $sql -> loadList();
 

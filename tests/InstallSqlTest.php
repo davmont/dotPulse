@@ -124,7 +124,7 @@ class InstallSqlTest extends TestCase {
         $this->assertEquals('20260531', dPupgradeStep('20120906'));
         $this->assertEquals('00000000', dPupgradeStep('00000000'));
         $this->assertEquals('20050314', dPupgradeStep('20050314'));
-        $this->assertEquals('', dPupgradeStep('20261128'));
+        $this->assertEquals('', dPupgradeStep('20261207'));
         // The list names every case of dPupgrade(), in order.
         $code = file_get_contents(DP_BASE_DIR . '/db/upgrade_latest.php');
         preg_match_all("/^\s*case '(\d{8})'/m", $code, $cases);
@@ -135,5 +135,40 @@ class InstallSqlTest extends TestCase {
         $this->assertEquals(end($steps[0]), $latest[1]);
         $this->assertEquals(true, strpos($code, 'strcmp((string)$last_updated, $latest_update) >= 0') !== false);
         $this->assertEquals(true, strpos($code, "!defined('DP_INSTALLER')") !== false);
+    }
+
+    /** Tables are created as InnoDB: MyISAM has no transactions and loses data in a crash. */
+    function testNoMyISAMTables() {
+        $files = array_merge(array(DP_BASE_DIR . '/db/dotproject.sql', DP_BASE_DIR . '/db/upgrade_latest.sql',
+                DP_BASE_DIR . '/db/sample/dotpulse-sample-data.sql'),
+            glob(DP_BASE_DIR . '/modules/*/setup.php'), glob(DP_BASE_DIR . '/modules/*/sql/*.sql'));
+        $found = array();
+        foreach ($files as $file) {
+            if (preg_match('/\b(ENGINE|TYPE)\s*=\s*MyISAM\b/i', (string)file_get_contents($file))) {
+                $found[] = substr($file, strlen(DP_BASE_DIR) + 1);
+            }
+        }
+        $this->assertEquals(array(), $found);
+    }
+
+    /**
+     * No foreign keys in module tables: InnoDB enforces them, so a key to another add-on's
+     * table needs that add-on installed first, a key naming dotp_ breaks other prefixes, and
+     * the core deletes projects and users without knowing the add-ons' rows.
+     */
+    function testNoForeignKeysInModuleTables() {
+        $found = array();
+        foreach (glob(DP_BASE_DIR . '/modules/*/setup.php') as $file) {
+            $code = '';
+            foreach (token_get_all((string)file_get_contents($file)) as $t) {
+                if (!is_array($t) || !in_array($t[0], array(T_COMMENT, T_DOC_COMMENT))) {
+                    $code .= is_array($t) ? $t[1] : $t;
+                }
+            }
+            if (preg_match('/\bFOREIGN\s+KEY\b[^;]*\bREFERENCES\b/i', $code)) {
+                $found[] = substr($file, strlen(DP_BASE_DIR) + 1);
+            }
+        }
+        $this->assertEquals(array(), $found);
     }
 }

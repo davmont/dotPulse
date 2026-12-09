@@ -1933,6 +1933,41 @@ function dPconvertTablesToUtf8mb4($tables)
 	}
 	return true;
 }
+
+/**
+ * Converts dotPulse's MyISAM tables to InnoDB, for the upgrade: sites installed long ago, and
+ * add-ons until 3.3.x, created some tables as MyISAM, which has no transactions and loses
+ * data in a crash. With a table prefix every MyISAM table that has it is converted (core and
+ * add-on tables); without one only the core tables, as the database may be shared with other
+ * applications. A table that fails stays as it is: dotPulse works on both.
+ * Returns the names of the tables that could not be converted.
+ */
+function dPconvertTablesToInnoDB()
+{
+	$prefix = dPgetConfig('dbprefix', '');
+	$sql = "SELECT table_name FROM information_schema.tables WHERE table_schema = DATABASE()"
+		. " AND table_type = 'BASE TABLE' AND engine = 'MyISAM'";
+	if ($prefix !== '') {
+		$sql .= " AND table_name LIKE '" . db_escape(addcslashes($prefix, '\\%_')) . "%'";
+	}
+	$tables = db_loadColumn($sql);
+	if ($prefix === '' && $tables) {
+		preg_match_all('/CREATE TABLE (?:IF NOT EXISTS )?`?%dbprefix%(\w+)/i',
+			(string)@file_get_contents(DP_BASE_DIR . '/db/dotproject.sql'), $m);
+		$tables = array_values(array_intersect($tables, $m[1]));
+	}
+	// $db->Execute(), not db_exec(): on an error that one runs the statement again and
+	// prints a script that reloads the page, in the middle of the installer's output.
+	global $db;
+	$failed = array();
+	foreach ((array)$tables as $table) {
+		if (!$db->Execute('ALTER TABLE `' . str_replace('`', '', $table) . '` ENGINE=InnoDB')) {
+			dprint(__FILE__, __LINE__, 0, 'Could not convert ' . $table . ' to InnoDB: ' . $db->ErrorMsg());
+			$failed[] = $table;
+		}
+	}
+	return $failed;
+}
 /**
  * The files the translation page offers: module => label. A module with its own folder of
  * translations (modules/<m>/locales/) has a second entry, "core:<m>", for its main texts in

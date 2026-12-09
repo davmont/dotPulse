@@ -505,12 +505,6 @@ parameters:
 			path: ../../modules/opportunities/vw_childofproject.php
 
 		-
-			message: '#^Method DBQuery\:\:addGroup\(\) invoked with 2 parameters, 1 required\.$#'
-			identifier: arguments.count
-			count: 1
-			path: ../../modules/payments/addedit.php
-
-		-
 			message: '#^File ends with a trailing whitespace\. This may cause problems when running the code in the web browser\. Remove the closing \?\> mark or remove the whitespace\.$#'
 			identifier: whitespace.fileEnd
 			count: 1

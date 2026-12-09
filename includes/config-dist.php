@@ -43,6 +43,10 @@ $dPconfig['dbname'] = 'dotproject';  // Change to match your DotProject Database
 $dPconfig['dbprefix'] = 'dotp_';		// Change to match your DotProject Database Table-Name Prefix
 $dPconfig['dbuser'] = 'dp_user';  // Change to match your MySQL Username
 $dPconfig['dbpass'] = 'dp_pass';  // Change to match your MySQL Password
+// Character set of the connection. The installer writes utf8mb4 when the database uses it.
+// Leave it out on a site installed without it: its text may have been stored through the
+// server's default (often latin1) connection, and would show garbled under utf8mb4.
+$dPconfig['dbcharset'] = 'utf8mb4';
 
 // set this value to true to use persistent database connections
 $dPconfig['dbpersist'] = false;

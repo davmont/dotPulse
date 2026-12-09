@@ -13,7 +13,7 @@ if (!defined('DP_BASE_DIR')) {
  */
 $config = array();
 $config['mod_name'] = 'Costs'; // name the module
-$config['mod_version'] = '1.1'; // add a version number
+$config['mod_version'] = '1.2'; // add a version number
 $config['mod_directory'] = 'costs'; // tell dotProject where to find this module
 $config['mod_setup_class'] = 'SSetupCosts'; // the name of the PHP setup class (used below)
 $config['mod_type'] = 'user'; //'core' for standard dP modules, 'user' for additional modules from dotmods
@@ -73,8 +73,8 @@ class SSetupCosts {
                         cost_value_unitary decimal(9,2),
                         cost_value_total decimal (9,2),
 			primary key (cost_id),
-                        foreign key (cost_project_id) references `dotp_projects`(project_id)
-		)ENGINE=MYISAM";
+			key (cost_project_id)
+		) ENGINE=InnoDB";
         if (!costsTableExists('costs')) {
             $q->createTable('costs');
             $q->createDefinition($sql);
@@ -93,9 +93,9 @@ class SSetupCosts {
                         budget_reserve_final_month datetime default null,
                         budget_reserve_value_total decimal(9,2),
 			primary key (budget_reserve_id),
-			foreign key (budget_reserve_project_id) references `dotp_projects`(project_id),
-                        foreign key (budget_reserve_risk_id) references `dotp_risks` (risk_id)
-		)ENGINE=MYISAM";
+			key (budget_reserve_project_id),
+			key (budget_reserve_risk_id)
+		) ENGINE=InnoDB";
         if ($ok && !costsTableExists('budget_reserve')) {
             $q->createTable('budget_reserve');
             $q->createDefinition($sql);
@@ -111,8 +111,8 @@ class SSetupCosts {
                         budget_sub_total decimal(9,2) not null,
                         budget_total decimal(9,2) not null,
                         primary key (budget_id),
-			foreign key (budget_project_id) references `dotp_projects`(project_id)
-		)ENGINE=MYISAM";
+			key (budget_project_id)
+		) ENGINE=InnoDB";
         // Was 'budget', which the finances module also creates (other columns).
         costsMoveBudgetTable();
         if (!costsTableExists('costs_budget')) {
@@ -144,12 +144,27 @@ class SSetupCosts {
         $q->clear();
     }
 
+    /**
+     * 1.1: the project budget table is costs_budget (see install()).
+     * 1.2: plain indexes instead of foreign keys. MyISAM ignored the keys; on InnoDB they
+     * named dotp_-prefixed tables, needed the risks module to be installed first (or
+     * budget_reserve was not created) and refused deleting projects and risks with costs.
+     */
     function upgrade($old_version) {
-        // 1.1: the project budget table is costs_budget (see install()).
-        if (version_compare($old_version, '1.1', '<')) {
-            return $this->install() === null;
+        if (version_compare($old_version, '1.2', '>=')) {
+            return true;
         }
-        return true;
+        $prefix = dPgetConfig('dbprefix', '');
+        foreach (array('costs', 'budget_reserve', 'costs_budget') as $table) {
+            $keys = db_loadColumn("SELECT CONSTRAINT_NAME FROM information_schema.TABLE_CONSTRAINTS"
+                . " WHERE TABLE_SCHEMA = DATABASE() AND CONSTRAINT_TYPE = 'FOREIGN KEY'"
+                . " AND TABLE_NAME = '" . db_escape($prefix . $table) . "'");
+            foreach ((array)$keys as $key) {
+                db_exec('ALTER TABLE `' . $prefix . $table . '` DROP FOREIGN KEY `' . str_replace('`', '', $key) . '`');
+            }
+        }
+        // Creates what is missing: costs_budget (1.1), budget_reserve (failed without risks).
+        return $this->install() === null;
     }
 
 }

@@ -31,7 +31,7 @@ require_once DP_BASE_DIR.'/classes/permissions.class.php';
  */
 function dPupgrade($from_version, $to_version, $last_updated) {
 
-	$latest_update = '20260615'; // Set to the latest upgrade date.
+	$latest_update = '20261206'; // Set to the latest upgrade date.
 
 	if (empty($last_updated) || empty($from_version)) {
 		$last_updated = '00000000';
@@ -188,6 +188,14 @@ function dPupgrade($from_version, $to_version, $last_updated) {
 				. 'KEY `gacl_hidden_acl_sections` (`hidden`)'
 				. ')';
 			db_exec($sql);
+
+		case '20261206':
+			// MyISAM tables (old installs, add-ons until 3.3.x) to InnoDB.
+			$failed = dPconvertTablesToInnoDB();
+			if ($failed && function_exists('dPmsg')) {
+				dPmsg('These tables stay MyISAM (dotPulse works with them, but InnoDB is safer): '
+					. htmlspecialchars(implode(', ', $failed), ENT_QUOTES, 'UTF-8'));
+			}
 		// Add new versions here.  Keep this message above the default label.
 		default:
 			break;

@@ -16,7 +16,28 @@ if (!(defined('DP_BASE_DIR'))) {
 require_once(DP_BASE_DIR.'/lib/adodb/adodb.inc.php');
 require_once(DP_BASE_DIR.'/classes/requestcache.class.php');
 
-$db = NewADOConnection(dPgetConfig('dbtype'));
+/**
+ * The ADOdb driver: dotPulse runs on MySQL or MariaDB through mysqli only. The dbtype
+ * setting is not used: config files from earlier installers may say 'mysql', 'mysqlt'
+ * (ADOdb has no mysqlt driver, so those sites could not connect) or 'postgres'.
+ */
+function dPdbDriver() {
+	return 'mysqli';
+}
+
+/**
+ * The connection's character set: $dPconfig['dbcharset'], which the installer sets to
+ * utf8mb4 on new installs when the database uses it. Without it the server's default is used, as
+ * before: a site whose text was stored through a latin1 connection keeps reading it right.
+ */
+function dPdbSetCharset($db) {
+	$charset = function_exists('dPgetConfig') ? (string)dPgetConfig('dbcharset', '') : '';
+	if ($charset !== '' && !$db->setCharSet($charset)) {
+		dprint(__FILE__, __LINE__, 0, 'Could not set the database character set to ' . $charset);
+	}
+}
+
+$db = NewADOConnection(dPdbDriver());
 $GLOBALS['ADODB_OUTP'] = 'db_dprint';
 
 function db_connect($host, $dbname, $user='root', $passwd='', $persist=false) {
@@ -33,6 +54,7 @@ function db_connect($host, $dbname, $user='root', $passwd='', $persist=false) {
 		}
 		die('FATAL ERROR: Connection to database server failed');
 	}
+	dPdbSetCharset($db);
 
 	$ADODB_FETCH_MODE=ADODB_FETCH_BOTH;
 }
@@ -149,7 +171,9 @@ function db_fetch_object($qid ) {
 
 function db_escape($str) {
 	global $db;
-	return mb_substr($db->qstr($str), 1, -1);
+	// qstr(null) returns the bare word NULL, which has no quotes to strip:
+	// escape null as the empty string.
+	return mb_substr($db->qstr((string)$str), 1, -1);
 }
 
 function db_version() {

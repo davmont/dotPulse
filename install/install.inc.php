@@ -206,13 +206,46 @@ function InstallLoadSql($sqlfile, $last_update = null)
 }
 
 /**
+ * True when the database of a new install uses utf8mb4, after changing its default to it
+ * if needed (new tables only; an empty database made in a hosting panel is often latin1).
+ */
+function dPinstallUseUtf8mb4($db, $dbname) {
+ $quoted = '`' . str_replace('`', '', $dbname) . '`';
+ $charset = (string)$db->GetOne('SELECT @@character_set_database');
+ if ($charset !== 'utf8mb4') {
+  dPmsg('The database uses ' . htmlspecialchars($charset, ENT_QUOTES, 'UTF-8') . ': changing its default to utf8mb4');
+  $db->Execute('ALTER DATABASE ' . $quoted . ' CHARACTER SET utf8mb4');
+  $db->Execute('USE ' . $quoted);
+  $charset = (string)$db->GetOne('SELECT @@character_set_database');
+ }
+ if ($charset !== 'utf8mb4') {
+  dPmsg('The database stays ' . htmlspecialchars($charset, ENT_QUOTES, 'UTF-8') . ' (the user may not change it). Ask your host to change it to utf8mb4 and install again, so that text in every language is stored as written.');
+  return false;
+ }
+ return true;
+}
+
+/**
+ * A setting of the installed includes/config.php, '' when there is none.
+ */
+function dPinstallerConfigValue($key) {
+ $file = DP_BASE_DIR . '/includes/config.php';
+ if (!is_file($file)) {
+  return '';
+ }
+ $dPconfig = array();
+ include $file;
+ return isset($dPconfig[$key]) ? (string)$dPconfig[$key] : '';
+}
+
+/**
  * The case of dPupgrade() to start at: the first one dated $last_updated or later, ''
  * when there is none. Keep the dates in step with the cases below.
  */
 function dPupgradeStep($last_updated) {
 	$steps = array('00000000', '20050314', '20050316', '20070521', '20071014', '20071104', '20071114',
 		'20071204', '20071218', '20080728', '20090427', '20101014', '20101117', '20110106', '20120814',
-		'20260531', '20260615');
+		'20260531', '20260615', '20261206');
 	foreach ($steps as $step) {
 		if (strcmp($step, (string)$last_updated) >= 0) {
 			return $step;

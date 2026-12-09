@@ -81,6 +81,7 @@ Version 3.0.0 is where dotPulse broke with dotProject. Read [its release notes](
 - **Password reset** now emails a single-use link valid for one hour, instead of a new password.
 - **PostNuke login** is gone (since 3.2.0). Users who logged in through PostNuke set a dotPulse password with the forgotten-password link on the login page.
 - **Mantis.** The Mantis module now uses the MantisBT REST API. Each user enters their MantisBT API token once.
+- **Tables.** The upgrade converts MyISAM tables to InnoDB. The character set of your tables and of the connection stays as it was, so existing text reads as before.
 
 After the upgrade, also:
 

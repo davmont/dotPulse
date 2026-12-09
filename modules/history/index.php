@@ -20,7 +20,13 @@ function show_history($history) {
 	$id = $history['history_item'];
 	$table = $history['history_table'];
 	$q = new DBQuery;
-	
+	// Set only on some paths below: an item that is gone, an action other than add or
+	// update, a link without an anchor (only task logs have one).
+	$msg = '';
+	$link = '';
+	$in_page_anchor = '';
+	$is_table_result = false;
+
 	$q->addTable('modules', 'm');
 	$q->addQuery('m.*');
 	$q->addWhere("m.`permissions_item_table` LIKE '" . $table . "'");

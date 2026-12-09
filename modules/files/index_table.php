@@ -181,11 +181,12 @@ if ($task_id) {
 	$q2->addWhere('f.file_task = ' . (int)$task_id);
 }
 $q2->setLimit($xpg_pagesize, $xpg_min);
-// Adding an Order by that is different to a group by can cause
-// performance issues. It is far better to rearrange the group
-// by to get the correct ordering.
+// The order follows the grouping (an order different from it costs more). MySQL 8 refuses
+// ASC/DESC in GROUP BY, so the direction is in ORDER BY.
 $q2->addGroup('p.project_id');
-$q2->addGroup('f.file_version_id DESC');
+$q2->addGroup('f.file_version_id');
+$q2->addOrder('p.project_id');
+$q2->addOrder('f.file_version_id DESC');
 
 
 $q3 = new DBQuery;

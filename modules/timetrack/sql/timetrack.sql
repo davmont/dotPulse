@@ -22,10 +22,10 @@ CREATE TABLE timetrack_data (
   tt_data_task_id int(11) unsigned default NULL,
   tt_data_description varchar(44) NOT NULL default '',
   tt_data_hours float NOT NULL default '0',
-  tt_data_change_date timestamp(14) NOT NULL,
+  tt_data_change_date timestamp NOT NULL,
   tt_data_note varchar(255) default NULL,
   PRIMARY KEY  (tt_data_id)
-) ENGINE=MyISAM;
+) ENGINE=InnoDB;
 
 #
 # Table structure for table `timetrack_idx`
@@ -46,4 +46,4 @@ CREATE TABLE timetrack_idx (
   tt_approve_note varchar(80) default NULL,
   tt_approve_note_date date NOT NULL default '0000-00-00',
   PRIMARY KEY  (tt_id)
-) ENGINE=MyISAM;
+) ENGINE=InnoDB;

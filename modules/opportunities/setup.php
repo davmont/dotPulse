@@ -108,7 +108,7 @@ class CSetupOpportunity {
 		  " opportunity_must_rationale TEXT default NULL, ".	
 		  " PRIMARY KEY  (opportunity_id), ".
 		  " UNIQUE KEY opportunity_id (opportunity_id) ".
-		" ) ENGINE=MyISAM ;");
+		" ) ENGINE=InnoDB ;");
 		
 		$q -> exec();
 		
@@ -123,7 +123,7 @@ class CSetupOpportunity {
 					  opportunity_project_description text,
 					  PRIMARY KEY  (opportunity_project_id),
 					  UNIQUE KEY opportunity_project_id (opportunity_project_id)
-				) ENGINE=MyISAM;");
+				) ENGINE=InnoDB;");
 		$q -> exec();
 		
 		// Creating an history table
@@ -170,7 +170,7 @@ class CSetupOpportunity {
 				  opportunity_history_opportunity int(11) default NULL,
 				  opportunity_history_proposal text,
 				  PRIMARY KEY  (opportunity_history_id)
-			) ENGINE=MyISAM;');
+			) ENGINE=InnoDB;');
 			
 		$q -> exec();
 		}

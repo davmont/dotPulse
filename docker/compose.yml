@@ -1,15 +1,25 @@
 name: dp-audit
 services:
   db:
-    image: mariadb:10.11
+    # Another server: DB_IMAGE=mysql:8.4 docker/up.sh (CI tests the supported ones).
+    image: ${DB_IMAGE:-mariadb:10.11}
     environment:
       MARIADB_ROOT_PASSWORD: root
       MARIADB_DATABASE: dotproject
       MARIADB_USER: dotproject
       MARIADB_PASSWORD: dotproject
+      # The same for the mysql images
+      MYSQL_ROOT_PASSWORD: root
+      MYSQL_DATABASE: dotproject
+      MYSQL_USER: dotproject
+      MYSQL_PASSWORD: dotproject
     command: --sql-mode=""
+    volumes:
+      # The scripts run "mariadb" in this container; the mysql images only have "mysql".
+      - ./db-client.sh:/usr/local/bin/mariadb:ro
     healthcheck:
-      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      # Over TCP: while the mysql image initialises, its temporary server only has the socket.
+      test: ["CMD-SHELL", "if command -v healthcheck.sh >/dev/null; then healthcheck.sh --connect --innodb_initialized; else mysqladmin ping -h 127.0.0.1 -uroot -proot --silent; fi"]
       interval: 3s
       timeout: 3s
       retries: 30

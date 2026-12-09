@@ -79,7 +79,7 @@ if (!empty($db)) {
 if ($dbc) {
   // As includes/db_connect.php does: MySQL's strict defaults refuse the schema's zero
   // dates and other things dotPulse writes.
-  $db->Execute("SET sql_mode := ''");
+  $db->Execute("SET sql_mode = ''");
 }
 
 $current_version = $dp_version_major . '.' . $dp_version_minor;
@@ -147,6 +147,15 @@ if ($early_out) {
 if ($dobackup)
   dPmsg($backupMsg);
 
+// The connection character set for includes/config.php, also when the database is not
+// touched ("Write Config Only"): the installed config's, or utf8mb4 when a new install's
+// database uses it. The database steps below decide it when they run.
+$dbcharset = dPinstallerConfigValue('dbcharset');
+if ($dbcharset === '' && $mode == 'install' && $dbc && !empty($existing_db)
+    && (string)$db->GetOne('SELECT @@character_set_database') === 'utf8mb4') {
+  $dbcharset = 'utf8mb4';
+}
+
 if ($dbc && ($do_db || $do_db_cfg)) {
 
   if ($mode == 'install') {
@@ -172,6 +181,18 @@ if ($dbc && ($do_db || $do_db_cfg)) {
 
   // For some reason a db->SelectDB call here doesn't work.
   $db->Execute('USE `' . $dbname . '`');
+
+  // A new install keeps its text in utf8mb4 (any language) when the database uses it or can
+  // be changed to it. An upgrade keeps the site's setting: text stored through the server's
+  // default connection (often latin1) would show garbled through a utf8mb4 one.
+  $dbcharset = ($mode == 'install')
+    ? (dPinstallUseUtf8mb4($db, $dbname) ? 'utf8mb4' : '')
+    : $dbcharset; // the installed config's
+  if ($dbcharset !== '' && !$db->setCharSet($dbcharset)) {
+    dPmsg('Could not set the connection character set to ' . htmlspecialchars($dbcharset, ENT_QUOTES, 'UTF-8'));
+    $dbcharset = '';
+  }
+  $dPconfig['dbcharset'] = $dbcharset; // for the upgrade code's own connection
   $db_version = InstallGetVersion($mode, $db);
 
   $code_updated = '';
@@ -298,6 +319,9 @@ $config .= '$dPconfig[\'dbprefix\'] = ' . var_export($dbprefix, true) . ';' . "\
 $config .= '$dPconfig[\'dbuser\'] = ' . var_export($dbuser, true) . ';' . "\n";
 $config .= '$dPconfig[\'dbpass\'] = ' . var_export($dbpass, true) . ';' . "\n";
 $config .= '$dPconfig[\'dbpersist\'] = ' . ($dbpersist ? 'true' : 'false') . ";\n";
+if (!empty($dbcharset)) {
+  $config .= '$dPconfig[\'dbcharset\'] = ' . var_export($dbcharset, true) . ';' . "\n";
+}
 $config .= '$dPconfig[\'root_dir\'] = DP_BASE_DIR;' . "\n";
 $config .= '$dPconfig[\'base_url\'] = DP_BASE_URL;' . "\n";
 $config .= '?>';

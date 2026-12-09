@@ -77,7 +77,7 @@ class CSetupEarnings
 			PRIMARY KEY  (`earning_id`),
 			UNIQUE KEY `earning_num` (`earning_num`),
 			KEY `earning_user_id` (`earning_user_id`)
-			) ENGINE=MyISAM AUTO_INCREMENT=15;";
+			) ENGINE=InnoDB AUTO_INCREMENT=15;";
 		db_exec($sql);
 
 		$sql = "CREATE TABLE `" . dPgetConfig('dbprefix') . "earnings_items` (
@@ -91,7 +91,7 @@ class CSetupEarnings
 			`earning_item_rate` float NOT NULL default '0',
 			PRIMARY KEY  (`earning_items_id`),
 			KEY `earning_parent_id` (`earning_parent_id`)
-			) ENGINE=MyISAM AUTO_INCREMENT=57;";
+			) ENGINE=InnoDB AUTO_INCREMENT=57;";
 		db_exec($sql);
 
 		// Required To Allow Joins To Work On Starting Tables

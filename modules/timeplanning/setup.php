@@ -6,7 +6,7 @@ if (!defined('DP_BASE_DIR')){
 // MODULE CONFIGURATION DEFINITION
 $config = array();
 $config['mod_name'] = 'Time Planning';
-$config['mod_version'] = '1.0';
+$config['mod_version'] = '1.1';
 $config['mod_directory'] = 'timeplanning';
 $config['mod_setup_class'] = 'CSetup_TimePlanning';
 $config['mod_type'] = 'user';
@@ -140,16 +140,7 @@ class CSetup_TimePlanning{
 		*/
 		
 		//table to store tasks x work packages relationhip
-		$sql = "(
-		  `task_id` bigint(20) default NULL,
-		  `eap_item_id` bigint(20) default NULL,
-		  PRIMARY KEY  (`task_id`)
-		)  ";
-		$q = new DBQuery;
-		$q->createTable('tasks_workpackages');
-		$q->createDefinition($sql);
-		$q->exec();
-		$q->clear();
+		$this->createTasksWorkpackages();
 		/*
 		CONSTRAINT `fk_task_eap_item` FOREIGN KEY `fk_task_eap_item` (`task_id`)
 		REFERENCES `tasks` (`task_id`)
@@ -327,8 +318,31 @@ class CSetup_TimePlanning{
 	
 	}
 	
-	function upgrade($version = 'all') {
+	function upgrade($old_version) {
+		if (version_compare($old_version, '1.1', '<')) {
+			// 1.0 declared the primary key column NULL: MySQL 8 refused the
+			// table, so installs made there lack it.
+			$exists = db_loadResult("SHOW TABLES LIKE '"
+				. db_escape(dPgetConfig('dbprefix', '') . 'tasks_workpackages') . "'");
+			if (!$exists) {
+				$this->createTasksWorkpackages();
+			}
+		}
 		return true;
+	}
+
+	// Tasks x work packages relationship. A primary key column must be NOT NULL.
+	function createTasksWorkpackages() {
+		$sql = "(
+		  `task_id` bigint(20) NOT NULL,
+		  `eap_item_id` bigint(20) default NULL,
+		  PRIMARY KEY  (`task_id`)
+		)  ";
+		$q = new DBQuery;
+		$q->createTable('tasks_workpackages');
+		$q->createDefinition($sql);
+		$q->exec();
+		$q->clear();
 	}
 	
 	

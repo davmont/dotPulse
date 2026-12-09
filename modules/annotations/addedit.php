@@ -564,7 +564,9 @@ $tmpdigit = dPgetSysVal( 'AnnotationsPoints' );	 //the dP will get the sysval fo
 						$q->addTable('annotations');
             $q->addQuery('*');
 						$q->addWhere('annotation_project=' . intval($obj->annotation_project));
-						$q->addWhere('annotation_date != "' . db_escape($obj->annotation_date) . '"');
+						if (!empty($obj->annotation_date)) {
+							$q->addWhere("annotation_date != '" . db_escape($obj->annotation_date) . "'");
+						}
 						$q->addOrder('annotation_date DESC');
 						$preset_values = $q->loadHash();
 						$q->clear();
