@@ -218,6 +218,7 @@
 "API token created"=>"Token de API creado",
 "API token revoked"=>"Token de API revocado",
 "API refused: too many failed authentications"=>"API rechazada: demasiadas autenticaciones fallidas",
+"Change made through the API"=>"Cambio hecho a través de la API",
 "User created"=>"Usuario creado",
 "User changed"=>"Usuario modificado",
 "User deleted"=>"Usuario eliminado",

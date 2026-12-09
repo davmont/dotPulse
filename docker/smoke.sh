@@ -77,7 +77,7 @@ check "installer upgrade runs" "$(curl -s -X POST $I/do_install_db.php -d "mode=
 B=http://127.0.0.1:8089
 for p in modules/tasks/tasks.class.php lib/phpgacl/admin/acl_list.php vendor/autoload.php includes/config.php \
          tests/run_tests.php docs/security-audit/ROADMAP.md docker/config.php files/ files/temp/temp1.pdf \
-         queuescanner.php composer.json install/docs/phpinfo.php; do
+         queuescanner.php composer.json install/docs/phpinfo.php mcp/dotpulse-mcp.mjs; do
   check "direct request refused: $p" "$(curl -s -o /dev/null -w '%{http_code}' "$B/$p" | grep -cE '^40[34]$')" "1"
 done
 check "module images still served" "$(curl -s -o /dev/null -w '%{http_code}' "$B/modules/projects/images/applet3-48.png")" "200"

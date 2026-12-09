@@ -37,6 +37,7 @@ settings change lists only the names of the settings that changed.
 | `password.reset_requested`, `password.reset` | Someone asked for a password reset link, and used it. |
 | `api.token_created`, `api.token_revoked` | REST API tokens. |
 | `api.blocked` | An address made too many failed API calls. |
+| `api.write` | A change made through the REST API, with the name of the token used. |
 | `user.created`, `user.updated`, `user.deleted` | User accounts. |
 | `user.role_added`, `user.role_removed` | A user's roles. |
 | `user.transferred` | A user's projects and tasks were given to another user. |

@@ -43,6 +43,7 @@ que cambiaron.
 | `password.reset_requested`, `password.reset` | Alguien pidió un enlace para restablecer la contraseña, y lo usó. |
 | `api.token_created`, `api.token_revoked` | Tokens de la REST API. |
 | `api.blocked` | Una dirección hizo demasiadas llamadas fallidas a la API. |
+| `api.write` | Un cambio hecho a través de la REST API, con el nombre del token usado. |
 | `user.created`, `user.updated`, `user.deleted` | Cuentas de usuario. |
 | `user.role_added`, `user.role_removed` | Los roles de un usuario. |
 | `user.transferred` | Los proyectos y tareas de un usuario se pasaron a otro usuario. |
