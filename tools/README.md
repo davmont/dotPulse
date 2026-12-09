@@ -12,6 +12,8 @@ server, and a release archive (`git archive`) leaves this directory out.
 - `locales/`: the translation check (`make locales`).
 - `jest/`: Jest tests for the scripts in `js/` (`make js-test`, runs in the
   `node:22` image, so no local Node is needed).
+- `mcp/`: tests of the MCP server (`mcp/dotpulse-mcp.mjs`) with Node's own test runner,
+  also run by `make js-test` (`node --test tools/mcp/*.test.mjs` with a local Node 18+).
 - `browser/`: Playwright checks for the docker audit suite (`make audit-full`,
   see `docker/README.md`): add/edit forms, layout, tab switching and pop-ups.
   Install with `cd tools/browser && npm ci`; they drive an installed Chrome.

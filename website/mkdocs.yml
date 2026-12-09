@@ -97,6 +97,7 @@ nav:
       - Calendar: user-guide/calendar.md
       - Files, forums and links: user-guide/files-forums-links.md
       - Search: user-guide/search.md
+      - AI assistants: user-guide/ai-assistants.md
   - Administration:
       - administration/index.md
       - Settings: administration/settings.md
