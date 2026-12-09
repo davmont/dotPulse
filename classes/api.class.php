@@ -24,6 +24,7 @@ class CApi
 	var $user_id = 0;
 	var $username = '';
 	var $scope = 'read';
+	var $token_name = '';
 
 	function __construct(&$AppUI)
 	{
@@ -126,6 +127,7 @@ class CApi
 		$this->user_id = (int)$this->AppUI->user_id;
 		$this->username = $user['user_username'];
 		$this->scope = $row['token_scope'];
+		$this->token_name = (string)($row['token_name'] ?? '');
 	}
 
 	function dispatch($method, $route)
@@ -134,8 +136,9 @@ class CApi
 			'#^v1/me$#' => array('GET' => 'getMe'),
 			'#^v1/projects$#' => array('GET' => 'listProjects'),
 			'#^v1/projects/(\d+)$#' => array('GET' => 'getProject'),
-			'#^v1/projects/(\d+)/tasks$#' => array('GET' => 'listProjectTasks'),
+			'#^v1/projects/(\d+)/tasks$#' => array('GET' => 'listProjectTasks', 'POST' => 'createTask'),
 			'#^v1/tasks$#' => array('GET' => 'listTasks'),
+			'#^v1/users$#' => array('GET' => 'listUsers'),
 			'#^v1/tasks/(\d+)$#' => array('GET' => 'getTask', 'PATCH' => 'updateTask'),
 			'#^v1/tasks/(\d+)/logs$#' => array('GET' => 'listTaskLogs', 'POST' => 'addTaskLog'),
 		);
@@ -151,6 +154,9 @@ class CApi
 				$result = call_user_func_array(array($this, $handler), array_map('intval', array_slice($m, 1)));
 				if ($method == 'POST') {
 					http_response_code(201);
+				}
+				if ($method != 'GET') {
+					$this->auditWrite($method, $route, $result);
 				}
 				echo $this->json($result);
 				return;
@@ -186,6 +192,10 @@ class CApi
 		$company = $this->intParam('company');
 		if ($company !== null) {
 			$q->addWhere('p.project_company = ' . $company);
+		}
+		$like = $this->searchParam();
+		if ($like !== null) {
+			$q->addWhere('(p.project_name LIKE ' . $like . ' OR p.project_short_name LIKE ' . $like . ')');
 		}
 		$q->addOrder('p.project_name, p.project_id');
 		$q->setLimit($limit + 1, $offset);
@@ -234,6 +244,14 @@ class CApi
 		if ($open !== null) {
 			$where[] = $open ? 't.task_percent_complete < 100' : 't.task_percent_complete >= 100';
 		}
+		if (dPgetParam($_GET, 'overdue')) {
+			$where[] = "t.task_percent_complete < 100 AND t.task_end_date < " . $this->quote(date('Y-m-d H:i:s'))
+				. " AND t.task_end_date > '0000-00-00 00:00:00'";
+		}
+		$like = $this->searchParam();
+		if ($like !== null) {
+			$where[] = 't.task_name LIKE ' . $like;
+		}
 		return $this->taskList($where, $joins);
 	}
 
@@ -251,10 +269,32 @@ class CApi
 		if (!getPermission('tasks', 'edit', $id)) {
 			$this->fail(403, 'forbidden', 'You may not edit this task.');
 		}
-		$body = $this->body(array('percent_complete', 'priority'));
+		// load() HTML-encodes the text fields: decode them before the new values are set.
+		$task->htmlDecode();
+		$body = $this->body(array('percent_complete', 'priority', 'name', 'description', 'start_date', 'end_date', 'assignees'));
 		if (!$body) {
-			$this->fail(400, 'invalid_body', 'Send percent_complete and/or priority.');
+			$this->fail(400, 'invalid_body', 'Send at least one of percent_complete, priority, name, description, '
+				. 'start_date, end_date, assignees.');
 		}
+		if (isset($body['name'])) {
+			$task->task_name = $this->nameValue($body['name']);
+		}
+		if (isset($body['description'])) {
+			$task->task_description = $this->text($body, 'description');
+		}
+		if (isset($body['start_date']) || isset($body['end_date'])) {
+			if ((int)$task->task_dynamic == 1) {
+				$this->fail(422, 'dynamic_task', 'The dates of this task come from its subtasks.');
+			}
+			if (isset($body['start_date'])) {
+				$task->task_start_date = $this->dateValue($body['start_date'], 'start_date', $this->dayStart());
+			}
+			if (isset($body['end_date'])) {
+				$task->task_end_date = $this->dateValue($body['end_date'], 'end_date', $this->dayEnd());
+			}
+			$this->checkDates($task->task_start_date, $task->task_end_date);
+		}
+		$assignees = isset($body['assignees']) ? $this->assigneesValue($body['assignees']) : null;
 		if (isset($body['percent_complete'])) {
 			$pc = $this->intValue($body['percent_complete'], 0, 100, 'percent_complete');
 			$task->task_percent_complete = $pc;
@@ -265,11 +305,93 @@ class CApi
 		if (isset($body['priority'])) {
 			$task->task_priority = $this->intValue($body['priority'], -1, 1, 'priority');
 		}
-		$task->htmlDecode();
 		if (($msg = $task->store())) {
 			$this->fail(422, 'not_saved', is_array($msg) ? implode(' ', $msg) : (string)$msg);
 		}
+		if ($assignees !== null) {
+			$this->assign($task, $assignees);
+		}
 		return $this->getTask($id);
+	}
+
+	/**
+	 * POST /v1/projects/{id}/tasks: a new task in the project, as the task form makes it
+	 * (owner and creator: the token's user; assigned to them unless assignees says otherwise).
+	 */
+	function createTask($project_id)
+	{
+		$this->getProject($project_id);
+		if (!getPermission('tasks', 'add')) {
+			$this->fail(403, 'forbidden', 'You may not add tasks.');
+		}
+		$body = $this->body(array('name', 'description', 'start_date', 'end_date', 'duration', 'duration_unit',
+			'priority', 'milestone', 'parent_id', 'assignees'));
+		if (!isset($body['name'])) {
+			$this->fail(400, 'invalid_parameter', 'name is required.');
+		}
+		$task = new CTask;
+		$task->task_id = 0;
+		$task->task_name = $this->nameValue($body['name']);
+		$task->task_project = (int)$project_id;
+		$task->task_description = $this->text($body, 'description');
+		$task->task_owner = $this->user_id;
+		$task->task_creator = $this->user_id;
+		$task->task_access = 0;
+		$task->task_dynamic = 0;
+		$task->task_status = 0;
+		$task->task_percent_complete = 0;
+		$task->task_priority = isset($body['priority']) ? $this->intValue($body['priority'], -1, 1, 'priority') : 0;
+		$task->task_milestone = empty($body['milestone']) ? 0 : 1;
+		$start = $this->dateValue($body['start_date'] ?? date('Y-m-d'), 'start_date', $this->dayStart());
+		$end = isset($body['end_date']) ? $this->dateValue($body['end_date'], 'end_date', $this->dayEnd())
+			: date('Y-m-d', strtotime($start)) . sprintf(' %02d:00:00', max($this->dayEnd(), (int)substr($start, 11, 2)));
+		$this->checkDates($start, $end);
+		$task->task_start_date = $start;
+		$task->task_end_date = $end;
+		if (isset($body['duration'])) {
+			if (!is_numeric($body['duration']) || $body['duration'] < 0 || $body['duration'] > 99999) {
+				$this->fail(400, 'invalid_parameter', 'duration must be a number between 0 and 99999.');
+			}
+			$task->task_duration = (float)$body['duration'];
+		}
+		$unit = isset($body['duration_unit']) ? $body['duration_unit'] : 'hours';
+		if ($unit !== 'hours' && $unit !== 'days') {
+			$this->fail(400, 'invalid_parameter', 'duration_unit must be "hours" or "days".');
+		}
+		$task->task_duration_type = $unit == 'days' ? 24 : 1;
+		$task->task_parent = 0;
+		if (!empty($body['parent_id'])) {
+			$parent_id = $this->intValue($body['parent_id'], 1, PHP_INT_MAX, 'parent_id');
+			$parent = $this->taskRow($parent_id);
+			if (!$parent || !$this->canAccessTask($parent) || (int)$parent['task_project'] != (int)$project_id) {
+				$this->fail(400, 'invalid_parameter', 'parent_id must be a task of this project.');
+			}
+			$task->task_parent = $parent_id;
+		}
+		$assignees = isset($body['assignees']) ? $this->assigneesValue($body['assignees']) : array($this->user_id);
+		if (($msg = $task->store())) {
+			$this->fail(422, 'not_saved', is_array($msg) ? implode(' ', $msg) : (string)$msg);
+		}
+		$this->assign($task, $assignees);
+		if ($task->task_parent) {
+			$parent = new CTask;
+			$parent->load($task->task_parent);
+			if ((int)$parent->task_dynamic == 1) {
+				$parent->updateDynamics(true);
+			}
+		}
+		return $this->getTask((int)$task->task_id);
+	}
+
+	/** GET /v1/users: the users the token's user may assign tasks to, as the task form lists them. */
+	function listUsers()
+	{
+		$perms =& $this->AppUI->acl();
+		$data = array();
+		foreach ($perms->getPermittedUsers('tasks') as $id => $name) {
+			$data[] = array('id' => (int)$id, 'name' => $name);
+		}
+		return array('data' => $data);
 	}
 
 	function listTaskLogs($id)
@@ -299,15 +421,7 @@ class CApi
 		if (!isset($body['hours']) || !is_numeric($body['hours']) || $body['hours'] < 0 || $body['hours'] > 999) {
 			$this->fail(400, 'invalid_parameter', 'hours must be a number between 0 and 999.');
 		}
-		$date = date('Y-m-d H:i:s');
-		if (isset($body['date'])) {
-			$ts = is_string($body['date']) && preg_match('/^\d{4}-\d{2}-\d{2}([T ]\d{2}:\d{2}(:\d{2})?)?$/', $body['date'])
-				? strtotime($body['date']) : false;
-			if ($ts === false) {
-				$this->fail(400, 'invalid_parameter', 'date must be YYYY-MM-DD or YYYY-MM-DDTHH:MM:SS.');
-			}
-			$date = date('Y-m-d H:i:s', $ts);
-		}
+		$date = isset($body['date']) ? $this->dateValue($body['date'], 'date') : date('Y-m-d H:i:s');
 		// Checked before anything is saved: an invalid value used to answer 400 after the log
 		// had been written.
 		$percent = isset($body['percent_complete'])
@@ -477,12 +591,19 @@ class CApi
 	function task($r)
 	{
 		$q = new DBQuery;
-		$q->addTable('user_tasks');
-		$q->addQuery('user_id, perc_assignment');
-		$q->addWhere('task_id = ' . (int)$r['task_id']);
+		$q->addTable('user_tasks', 'ut');
+		$q->leftJoin('users', 'u', 'u.user_id = ut.user_id');
+		$q->leftJoin('contacts', 'con', 'con.contact_id = u.user_contact');
+		$q->addQuery('ut.user_id, ut.perc_assignment, con.contact_first_name, con.contact_last_name');
+		$q->addWhere('ut.task_id = ' . (int)$r['task_id']);
+		$q->addOrder('ut.user_id');
 		$assignees = array();
 		foreach ($q->loadList() as $a) {
-			$assignees[] = array('user_id' => (int)$a['user_id'], 'percent' => (int)$a['perc_assignment']);
+			$assignees[] = array(
+				'user_id' => (int)$a['user_id'],
+				'name' => trim($a['contact_first_name'] . ' ' . $a['contact_last_name']),
+				'percent' => (int)$a['perc_assignment'],
+			);
 		}
 		return array(
 			'id' => (int)$r['task_id'],
@@ -574,6 +695,113 @@ class CApi
 			$this->fail(400, 'invalid_parameter', $name . " must be between $min and $max.");
 		}
 		return $value;
+	}
+
+	/** A LIKE pattern (quoted) for the q parameter, null when absent. */
+	function searchParam()
+	{
+		$q = dPgetParam($_GET, 'q');
+		if ($q === null || $q === '') {
+			return null;
+		}
+		if (!is_string($q) || mb_strlen($q) > 100) {
+			$this->fail(400, 'invalid_parameter', 'q must be a string of at most 100 characters.');
+		}
+		return $this->quote('%' . addcslashes($q, '\\%_') . '%');
+	}
+
+	function quote($value)
+	{
+		$q = new DBQuery;
+		return $q->quote($value);
+	}
+
+	function nameValue($value)
+	{
+		if (!is_string($value) || trim($value) === '') {
+			$this->fail(400, 'invalid_parameter', 'name must be a non-empty string.');
+		}
+		return mb_substr(trim($value), 0, 255);
+	}
+
+	/**
+	 * YYYY-MM-DD or YYYY-MM-DDTHH:MM[:SS] as a MySQL datetime (400 otherwise). A date
+	 * without a time gets $hour o'clock when given (task dates: the working day's start
+	 * or end, as the task form sets them).
+	 */
+	function dateValue($value, $name, $hour = null)
+	{
+		$ts = is_string($value) && preg_match('/^\d{4}-\d{2}-\d{2}([T ]\d{2}:\d{2}(:\d{2})?)?$/', $value)
+			? strtotime($value) : false;
+		if ($ts === false) {
+			$this->fail(400, 'invalid_parameter', $name . ' must be YYYY-MM-DD or YYYY-MM-DDTHH:MM:SS.');
+		}
+		if ($hour !== null && strlen($value) == 10) {
+			return date('Y-m-d', $ts) . sprintf(' %02d:00:00', $hour);
+		}
+		return date('Y-m-d H:i:s', $ts);
+	}
+
+	function dayStart()
+	{
+		return min(23, max(0, (int)dPgetConfig('cal_day_start', 8)));
+	}
+
+	function dayEnd()
+	{
+		return min(23, max(0, (int)dPgetConfig('cal_day_end', 17)));
+	}
+
+	function checkDates($start, $end)
+	{
+		if ($start && $end && strpos($start, '0000') !== 0 && strpos($end, '0000') !== 0
+				&& strtotime($end) < strtotime($start)) {
+			$this->fail(400, 'invalid_parameter', 'end_date must not be before start_date.');
+		}
+	}
+
+	/** A list of user ids the token's user may assign tasks to (400 otherwise). */
+	function assigneesValue($value)
+	{
+		if (!is_array($value) || count($value) > 50) {
+			$this->fail(400, 'invalid_parameter', 'assignees must be a list of at most 50 user ids.');
+		}
+		$perms =& $this->AppUI->acl();
+		$allowed = $perms->getPermittedUsers('tasks');
+		$ids = array();
+		foreach ($value as $id) {
+			$id = $this->intValue($id, 1, PHP_INT_MAX, 'assignees');
+			if (!isset($allowed[$id])) {
+				$this->fail(400, 'invalid_parameter', 'User ' . $id . ' cannot be assigned (see GET /v1/users).');
+			}
+			$ids[$id] = $id;
+		}
+		return array_values($ids);
+	}
+
+	/** Replaces the task's assignees, each at 100%. */
+	function assign($task, $ids)
+	{
+		$task->updateAssigned(implode(',', $ids), array_fill_keys($ids, 100));
+	}
+
+	/** Every change made through the API goes to the audit log, with the token's name. */
+	function auditWrite($method, $route, $result)
+	{
+		$details = $method . ' /' . $route;
+		$id = $result['data']['id'] ?? null;
+		if ($method == 'POST' && $id) {
+			$details .= ' -> ' . $id;
+		}
+		$details .= ' (token "' . $this->token_name . '")';
+		$object = strpos($route, 'v1/tasks/') === 0 || $method == 'POST' ? 'tasks' : '';
+		$object_id = 0;
+		if (preg_match('#^v1/tasks/(\d+)#', $route, $m)) {
+			$object_id = (int)$m[1];
+		} elseif ($method == 'POST' && $id) {
+			$object_id = (int)$id;
+		}
+		dPaudit('api.write', $details, $object, $object_id);
 	}
 
 	function text($body, $key)
