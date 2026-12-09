@@ -1,7 +1,8 @@
 # API REST { #rest-api }
 
-dotPulse tiene una API JSON para scripts y otras herramientas: listar proyectos y
-tareas, registrar trabajo y actualizar el avance de las tareas. La sirve `api.php`
+dotPulse tiene una API JSON para scripts y otras herramientas: listar y buscar
+proyectos y tareas, crear y modificar tareas, y registrar trabajo. Los asistentes de IA
+la usan a través del [servidor MCP](../user-guide/ai-assistants.md). La sirve `api.php`
 y está **desactivada de forma predeterminada**.
 
 El código está en [`api.php`](https://github.com/davmont/dotPulse/blob/devel/api.php),
@@ -101,11 +102,13 @@ curl -H "Authorization: Bearer $TOKEN" https://pm.example.com/api.php/v1/me
 | `GET /v1/projects` | | Los proyectos, en una lista |
 | `GET /v1/projects/{id}` | | Un proyecto |
 | `GET /v1/projects/{id}/tasks` | | Las tareas del proyecto, en una lista |
+| `POST /v1/projects/{id}/tasks` | token de escritura | La nueva tarea (201) |
 | `GET /v1/tasks` | | Las tareas, en una lista |
 | `GET /v1/tasks/{id}` | | Una tarea |
 | `PATCH /v1/tasks/{id}` | token de escritura | La tarea |
 | `GET /v1/tasks/{id}/logs` | | El registro de trabajo de la tarea, en una lista |
 | `POST /v1/tasks/{id}/logs` | token de escritura | La nueva entrada del registro (201) |
+| `GET /v1/users` | | Los usuarios a los que el usuario del token puede asignar tareas |
 
 ### GET /v1/me { #get-v1me }
 
@@ -115,7 +118,8 @@ El usuario del token: `id`, `username`, `first_name`, `last_name`, `email`, `com
 ### GET /v1/projects { #get-v1projects }
 
 Los proyectos que el usuario puede ver, por nombre. Filtros: `status` (un valor de la
-lista ProjectStatus, por ejemplo 3 = En curso) y `company` (id de la empresa).
+lista ProjectStatus, por ejemplo 3 = En curso), `company` (id de la empresa) y `q`
+(texto en el nombre o el nombre corto, como mucho 100 caracteres).
 
 ```json
 {
@@ -144,7 +148,9 @@ Las tareas que el usuario puede ver, por proyecto y fecha de inicio. Filtros:
 
 - `project`: un id de proyecto;
 - `assigned`: `me` o un id de usuario;
-- `open`: `1` para las tareas por debajo del 100 %, `0` para las terminadas.
+- `open`: `1` para las tareas por debajo del 100 %, `0` para las terminadas;
+- `overdue`: `1` para las tareas sin terminar cuya fecha de fin ya pasó;
+- `q`: texto en el nombre de la tarea (como mucho 100 caracteres).
 
 ```json
 {
@@ -153,7 +159,7 @@ Las tareas que el usuario puede ver, por proyecto y fecha de inicio. Filtros:
   "start_date": "2026-11-03T09:00:00", "end_date": "2026-11-05T18:00:00",
   "duration": 3, "duration_unit": "days", "status": 0, "priority": 0,
   "percent_complete": 40, "hours_worked": 6.5,
-  "assignees": [{"user_id": 2, "percent": 100}]
+  "assignees": [{"user_id": 2, "name": "Ana Lopez", "percent": 100}]
 }
 ```
 
@@ -167,15 +173,55 @@ Una tarea, con su `description`.
 
 ### PATCH /v1/tasks/{id} { #patch-v1tasksid }
 
-Cambia `percent_complete` (un entero, 0-100), `priority` (-1, 0, 1) o los dos. Poner
-el 100 % en una tarea sin fecha de fin pone la fecha de fin en el momento actual,
-como hace el formulario web. Necesita un token de escritura y permiso de edición
-sobre la tarea. Devuelve la tarea.
+Cambia los campos enviados, al menos uno de:
+
+| Campo | |
+| --- | --- |
+| `percent_complete` | Un entero, 0-100. Poner el 100 % en una tarea sin fecha de fin pone la fecha de fin en el momento actual, como hace el formulario web. |
+| `priority` | -1, 0 o 1 |
+| `name` | Texto, se corta a 255 caracteres |
+| `description` | Texto |
+| `start_date`, `end_date` | Fechas como en los registros, más abajo; una fecha sin hora, como al crear una tarea. Se rechazan (422 `dynamic_task`) en una tarea cuyas fechas vienen de sus subtareas; las tareas que dependen de esta se mueven como en el formulario web. |
+| `assignees` | Una lista de ids de usuario (consulte `GET /v1/users`); sustituye a los asignados, cada uno al 100 % |
+
+Necesita un token de escritura y permiso de edición sobre la tarea. Devuelve la
+tarea.
 
 ```sh
 curl -X PATCH -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
   -d '{"percent_complete": 100}' https://pm.example.com/api.php/v1/tasks/12
 ```
+
+### POST /v1/projects/{id}/tasks { #post-v1projectsidtasks }
+
+Añade una tarea al proyecto, con el usuario del token como propietario y creador.
+Campos:
+
+| Campo | Obligatorio | |
+| --- | --- | --- |
+| `name` | sí | Se corta a 255 caracteres |
+| `description` | no | Texto |
+| `start_date`, `end_date` | no | Fechas como en los registros, más abajo. Una fecha sin hora significa el comienzo de la jornada en `start_date` y su final en `end_date` (*Hora Inicial en el Calendario* y *Hora Final en el Calendario* en Administración del sistema). El inicio es, de forma predeterminada, hoy, y el fin, el final de la jornada del inicio. |
+| `duration`, `duration_unit` | no | Un número, en `hours` (predeterminado) o `days` |
+| `priority` | no | -1, 0 o 1 |
+| `milestone` | no | `true` para un hito |
+| `parent_id` | no | Una tarea del mismo proyecto que el usuario puede ver |
+| `assignees` | no | Ids de usuario (consulte `GET /v1/users`), cada uno al 100 %. De forma predeterminada, el usuario del token, como en el formulario web. |
+
+Necesita un token de escritura, permiso de lectura sobre el proyecto y permiso para
+añadir tareas. Devuelve 201 y la tarea. No se envía ningún correo de aviso.
+
+```sh
+curl -X POST -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
+  -d '{"name": "Write the release notes", "end_date": "2026-12-18"}' \
+  https://pm.example.com/api.php/v1/projects/1/tasks
+```
+
+### GET /v1/users { #get-v1users }
+
+Los usuarios a los que el usuario del token puede asignar tareas, como los muestra el
+formulario de tareas: `[{"id": 2, "name": "Lopez, Ana"}]`. Sin permiso de lectura
+sobre los usuarios, solo el propio usuario del token.
 
 ### GET /v1/tasks/{id}/logs { #get-v1tasksidlogs }
 
@@ -218,6 +264,10 @@ del token (consulte [Permisos](secure-code.md#permissions)):
   (pública, protegida, de participantes, privada, privilegiada);
 - cambios: el permiso de edición sobre la tarea y, para registrar trabajo, el
   permiso para añadir registros de tareas.
+
+Cada cambio (POST y PATCH) se anota en el [registro de auditoría](../administration/audit-and-maintenance.md#audit-log)
+como `api.write`, con el método, la ruta y el nombre del token: dé a cada herramienta
+o agente de IA su propio token, con su nombre.
 
 Un registro que el usuario no puede ver responde 404, igual que un registro que no
 existe, así que no se pueden sondear los ids. Un usuario desactivado (sin ningún rol)

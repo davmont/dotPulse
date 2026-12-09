@@ -32,6 +32,7 @@ forever) are deleted from time to time.
 | `password.reset` | A password was reset with the emailed link |
 | `api.token_created`, `api.token_revoked` | REST API tokens (name, access and expiry) |
 | `api.blocked` | An address reached the API's failed-authentication limit |
+| `api.write` | A change made through the REST API: method, path, new id and the token's name |
 | `user.created`, `user.updated`, `user.deleted` | User accounts (`password changed` in the details when it was) |
 | `user.role_added`, `user.role_removed` | Roles of a user |
 | `user.transferred` | A user's projects and tasks transferred to another user |
