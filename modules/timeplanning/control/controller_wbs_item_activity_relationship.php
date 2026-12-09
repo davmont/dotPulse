@@ -24,6 +24,7 @@ class ControllerWBSItemActivityRelationship{
 		$q->addTable('tasks_workpackages', 't');
 		$q->addTable('tasks', 'pt');
 		$q->addWhere('eap_item_id = '.$WBSItemId .' and pt.task_id=t.task_id and pt.task_milestone<>1');
+		$q->addOrder('t.activity_order, t.task_id');
 		$sql = $q->prepare();
 		$tasks = db_loadList($sql);
 		foreach ($tasks as $task) {

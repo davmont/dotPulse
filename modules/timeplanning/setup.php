@@ -6,7 +6,7 @@ if (!defined('DP_BASE_DIR')){
 // MODULE CONFIGURATION DEFINITION
 $config = array();
 $config['mod_name'] = 'Time Planning';
-$config['mod_version'] = '1.1';
+$config['mod_version'] = '1.2';
 $config['mod_directory'] = 'timeplanning';
 $config['mod_setup_class'] = 'CSetup_TimePlanning';
 $config['mod_type'] = 'user';
@@ -328,6 +328,15 @@ class CSetup_TimePlanning{
 				$this->createTasksWorkpackages();
 			}
 		}
+		if (version_compare($old_version, '1.2', '<')) {
+			// 1.2: activity_order, the order of the activities of a work
+			// package (dotproject_plus moves them up and down).
+			$table = dPgetConfig('dbprefix', '') . 'tasks_workpackages';
+			$column = db_loadResult("SHOW COLUMNS FROM `" . $table . "` LIKE 'activity_order'");
+			if (!$column) {
+				db_exec("ALTER TABLE `" . $table . "` ADD `activity_order` int(11) NOT NULL default 0");
+			}
+		}
 		return true;
 	}
 
@@ -336,6 +345,7 @@ class CSetup_TimePlanning{
 		$sql = "(
 		  `task_id` bigint(20) NOT NULL,
 		  `eap_item_id` bigint(20) default NULL,
+		  `activity_order` int(11) NOT NULL default 0,
 		  PRIMARY KEY  (`task_id`)
 		)  ";
 		$q = new DBQuery;
