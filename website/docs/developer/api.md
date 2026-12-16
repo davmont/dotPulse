@@ -1,7 +1,8 @@
 # REST API
 
-dotPulse has a JSON API for scripts and other tools: list projects and tasks, log
-work and update task progress. It is served by `api.php` and is **off by default**.
+dotPulse has a JSON API for scripts and other tools: list and search projects and tasks,
+create and update tasks, and log work. AI assistants use it through the
+[MCP server](../user-guide/ai-assistants.md). It is served by `api.php` and is **off by default**.
 
 The code is in [`api.php`](https://github.com/davmont/dotPulse/blob/devel/api.php),
 [`classes/api.class.php`](https://github.com/davmont/dotPulse/blob/devel/classes/api.class.php)
@@ -95,11 +96,13 @@ curl -H "Authorization: Bearer $TOKEN" https://pm.example.com/api.php/v1/me
 | `GET /v1/projects` | | Projects, a list |
 | `GET /v1/projects/{id}` | | One project |
 | `GET /v1/projects/{id}/tasks` | | The project's tasks, a list |
+| `POST /v1/projects/{id}/tasks` | write token | The new task (201) |
 | `GET /v1/tasks` | | Tasks, a list |
 | `GET /v1/tasks/{id}` | | One task |
 | `PATCH /v1/tasks/{id}` | write token | The task |
 | `GET /v1/tasks/{id}/logs` | | The task's work log, a list |
 | `POST /v1/tasks/{id}/logs` | write token | The new log entry (201) |
+| `GET /v1/users` | | The users the token's user can assign tasks to |
 
 ### GET /v1/me
 
@@ -109,7 +112,8 @@ The token's user: `id`, `username`, `first_name`, `last_name`, `email`, `company
 ### GET /v1/projects
 
 Projects the user may view, by name. Filters: `status` (a value of the ProjectStatus
-list, for example 3 = In Progress) and `company` (company id).
+list, for example 3 = In Progress), `company` (company id) and `q` (text in the name
+or short name, at most 100 characters).
 
 ```json
 {
@@ -137,7 +141,9 @@ Tasks the user may view, by project and start date. Filters:
 
 - `project`: a project id;
 - `assigned`: `me` or a user id;
-- `open`: `1` for tasks below 100 %, `0` for finished ones.
+- `open`: `1` for tasks below 100 %, `0` for finished ones;
+- `overdue`: `1` for unfinished tasks whose end date has passed;
+- `q`: text in the task's name (at most 100 characters).
 
 ```json
 {
@@ -146,7 +152,7 @@ Tasks the user may view, by project and start date. Filters:
   "start_date": "2026-11-03T09:00:00", "end_date": "2026-11-05T18:00:00",
   "duration": 3, "duration_unit": "days", "status": 0, "priority": 0,
   "percent_complete": 40, "hours_worked": 6.5,
-  "assignees": [{"user_id": 2, "percent": 100}]
+  "assignees": [{"user_id": 2, "name": "Ana Lopez", "percent": 100}]
 }
 ```
 
@@ -160,14 +166,53 @@ One task, with its `description`.
 
 ### PATCH /v1/tasks/{id}
 
-Changes `percent_complete` (an integer, 0-100) and/or `priority` (-1, 0, 1). Setting
-100 % on a task without an end date sets the end date to now, as the web form does.
+Changes the fields sent, at least one of:
+
+| Field | |
+| --- | --- |
+| `percent_complete` | An integer, 0-100. Setting 100 % on a task without an end date sets the end date to now, as the web form does. |
+| `priority` | -1, 0 or 1 |
+| `name` | Text, cut to 255 characters |
+| `description` | Text |
+| `start_date`, `end_date` | Dates as in logs below; a date without a time as when creating a task. Refused (422 `dynamic_task`) for a task whose dates come from its subtasks; tasks that depend on this one move as in the web form. |
+| `assignees` | A list of user ids (see `GET /v1/users`); replaces the assignees, each at 100 % |
+
 Needs a write token and edit permission on the task. Returns the task.
 
 ```sh
 curl -X PATCH -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
   -d '{"percent_complete": 100}' https://pm.example.com/api.php/v1/tasks/12
 ```
+
+### POST /v1/projects/{id}/tasks
+
+Adds a task to the project, owned and created by the token's user. Fields:
+
+| Field | Required | |
+| --- | --- | --- |
+| `name` | yes | Cut to 255 characters |
+| `description` | no | Text |
+| `start_date`, `end_date` | no | Dates as in logs below. A date without a time means the start of the working day for `start_date` and its end for `end_date` (*Calendar Start Hour* and *Calendar End Hour* in System Admin). Start defaults to today, end to the end of the start's day. |
+| `duration`, `duration_unit` | no | A number, in `hours` (default) or `days` |
+| `priority` | no | -1, 0 or 1 |
+| `milestone` | no | `true` for a milestone |
+| `parent_id` | no | A task of the same project the user may view |
+| `assignees` | no | User ids (see `GET /v1/users`), each at 100 %. Default: the token's user, as in the web form. |
+
+Needs a write token, view permission on the project and add permission on tasks.
+Returns 201 and the task. No notification email is sent.
+
+```sh
+curl -X POST -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
+  -d '{"name": "Write the release notes", "end_date": "2026-12-18"}' \
+  https://pm.example.com/api.php/v1/projects/1/tasks
+```
+
+### GET /v1/users
+
+The users the token's user can assign tasks to, as the task form lists them:
+`[{"id": 2, "name": "Lopez, Ana"}]`. Without view permission on users, only the
+token's user.
 
 ### GET /v1/tasks/{id}/logs
 
@@ -206,6 +251,10 @@ Every request runs the same checks as the web pages, for the token's user (see
 - tasks: the project's permission plus the task's own access level (public,
   protected, participant, private, privileged);
 - changes: edit permission on the task, and add permission on task logs for logging.
+
+Every change (POST and PATCH) is written to the [audit log](../administration/audit-and-maintenance.md#audit-log)
+as `api.write`, with the method, the path and the token's name: give each tool or AI
+agent its own token, named after it.
 
 A record the user may not see answers 404, the same as a record that does not exist,
 so ids cannot be probed. A user who is deactivated (no role left) can no longer use
