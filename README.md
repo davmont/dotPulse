@@ -106,6 +106,9 @@ notice or SQL error.
   Code and other MCP clients through the REST API, with the user's permissions: their
   tasks, project status reports, logging time, creating and updating tasks. See
   [AI assistants](https://www.dotpulse.org/user-guide/ai-assistants/).
+- **GitHub**: a GitHub Action ([`integrations/github/`](integrations/github/)) logs pull
+  requests that mention a task as `DP-123` on that task (0-hour logs, through the REST
+  API). See [GitHub](https://www.dotpulse.org/user-guide/github/).
 
 ### Interface and languages
 - The dotPulse theme by default (also on the login page), and a redesigned System Admin: a start page with the state of the installation, and the settings by section with their help in view. A dark variant, **dotPulse dark** (`dotpulse-dark` in the preferences), with text and icons checked for WCAG AA contrast. The classic themes (default, amp, dp-grey-theme, material, wps-redmond) are still available.

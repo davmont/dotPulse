@@ -1,0 +1,26 @@
+name: dotPulse task logs
+description: Logs pull requests and commits on the dotPulse tasks they mention (DP-123).
+author: dotPulse
+branding:
+  icon: check-square
+  color: blue
+inputs:
+  url:
+    description: The address of the dotPulse site, for example https://pm.example.com
+    required: true
+  token:
+    description: A read-and-write API token of the dotPulse user the logs are written as.
+    required: true
+  prefix:
+    description: The prefix of task references (DP for DP-123).
+    required: false
+    default: DP
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      run: node "$GITHUB_ACTION_PATH/dotpulse-github.mjs"
+      env:
+        DOTPULSE_URL: ${{ inputs.url }}
+        DOTPULSE_TOKEN: ${{ inputs.token }}
+        DOTPULSE_PREFIX: ${{ inputs.prefix }}

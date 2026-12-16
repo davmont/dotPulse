@@ -300,8 +300,33 @@ r=[ok('log_time' not in [x['name'] for x in m[1]['result']['tools']], 'read toke
    ok(not m[3]['result'].get('isError'), 'my_tasks')]
 sys.exit(0 if all(r) else 1)" || fail=1
 	db -e "DELETE FROM dotp_user_tasks WHERE task_id IN (SELECT task_id FROM dotp_tasks WHERE task_name = 'API MCP task'); DELETE FROM dotp_tasks WHERE task_name = 'API MCP task'"
+
+	# The GitHub Action (integrations/github/dotpulse-github.mjs) with a merged pull request
+	# that mentions the task and one that does not exist.
+	cat > "$OUT/gh-event.json" <<-EOF
+	{"action": "closed", "number": 45, "repository": {"full_name": "acme/web"}, "sender": {"login": "octocat"},
+	 "pull_request": {"number": 45, "title": "Fix login DP-$T", "body": "See DP-999999", "merged": true,
+	  "html_url": "https://github.com/acme/web/pull/45", "head": {"ref": "fix", "repo": {"full_name": "acme/web"}},
+	  "base": {"ref": "main", "repo": {"full_name": "acme/web"}}}}
+	EOF
+	ghaction() {
+		DOTPULSE_URL=$B DOTPULSE_TOKEN=$1 GITHUB_EVENT_NAME=pull_request GITHUB_EVENT_PATH=$OUT/gh-event.json \
+			timeout 60 node "$REPO_DIR/integrations/github/dotpulse-github.mjs"
+	}
+	ghlogs() { db -e "SELECT COUNT(*) FROM dotp_task_log WHERE task_log_task = $T AND task_log_name = 'PR acme/web#45 merged: Fix login DP-$T' AND task_log_hours = 0"; }
+	R=$(ghaction "$ADMIN_W"); rc=$?
+	[ $rc = 0 ] && [ "$(ghlogs)" = 1 ] && echo "$R" | grep -q '^::warning::dotPulse: DP-999999' \
+		&& echo "PASS  GitHub Action: logs the merged PR, warns about the unknown task" \
+		|| { echo "FAIL  GitHub Action: exit $rc, $(ghlogs) logs: $R"; fail=1; }
+	R=$(ghaction "$ADMIN_W"); rc=$?
+	[ $rc = 0 ] && [ "$(ghlogs)" = 1 ] && echo "PASS  GitHub Action: a re-run logs nothing twice" \
+		|| { echo "FAIL  GitHub Action re-run: exit $rc, $(ghlogs) logs: $R"; fail=1; }
+	db -e "DELETE FROM dotp_task_log WHERE task_log_name LIKE 'PR acme/web#45 %'"
+	R=$(ghaction "$ADMIN_R"); rc=$?
+	[ $rc = 1 ] && [ "$(ghlogs)" = 0 ] && echo "PASS  GitHub Action: a read-only token fails the step" \
+		|| { echo "FAIL  GitHub Action, read-only token: exit $rc: $R"; fail=1; }
 else
-	echo "SKIP  MCP server: no node"
+	echo "SKIP  MCP server and GitHub Action: no node"
 fi
 
 db -e "UPDATE dotp_config SET config_value = '$API_WAS' WHERE config_name = 'api_enabled'; DELETE FROM dotp_api_tokens; DELETE FROM dotp_tasks WHERE task_id = $PT"
