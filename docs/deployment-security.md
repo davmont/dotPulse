@@ -29,7 +29,7 @@ block, before the PHP `location`:
 
 ```nginx
 location ~ ^/(modules|lib|classes|functions|includes|style|locales|db|misc)/.*\.(php|phtml|phar|inc)$ { deny all; }
-location ~ ^/(vendor|tests|tools|scripts|docs|docker|files)/ { deny all; }
+location ~ ^/(vendor|tests|tools|scripts|docs|docker|files|mcp|integrations)/ { deny all; }
 location ~ ^/queuescanner\.php$ { deny all; }
 location ~ ^/(composer\.(json|lock)|package(-lock)?\.json|Makefile)$ { deny all; }
 location ~ \.md$ { deny all; }
@@ -43,7 +43,8 @@ Each of these must answer 403 (or 404), never 200:
 
 ```sh
 for p in modules/tasks/tasks.class.php vendor/autoload.php includes/config.php \
-         tests/run.php files/ queuescanner.php composer.json; do
+         tests/run.php files/ queuescanner.php composer.json mcp/dotpulse-mcp.mjs \
+         integrations/github/action.yml; do
   printf '%-32s %s\n' "$p" "$(curl -s -o /dev/null -w '%{http_code}' "https://your-host/$p")"
 done
 ```
