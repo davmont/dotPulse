@@ -62,7 +62,10 @@ test('readConfig: https unless local, prefix checked', () => {
 	assert.equal(readConfig(ENV).url, 'https://pm.example.com');
 	assert.equal(readConfig(ENV).prefix, 'DP');
 	assert.throws(() => readConfig({ ...ENV, DOTPULSE_URL: 'http://pm.example.com' }), /https/);
-	assert.equal(readConfig({ ...ENV, DOTPULSE_URL: 'http://localhost:8089/api.php' }).url, 'http://localhost:8089');
+	assert.equal(readConfig({ ...ENV, DOTPULSE_URL: 'http://localhost:8089/api.php/' }).url, 'http://localhost:8089');
+	assert.throws(() => readConfig({ ...ENV, DOTPULSE_URL: 'https://pm.example.com/?a=1' }), /query string/);
+	assert.throws(() => readConfig({ ...ENV, DOTPULSE_URL: 'https://pm.example.com/#frag' }), /fragment/);
+	assert.throws(() => readConfig({ ...ENV, DOTPULSE_URL: 'https://u:p@pm.example.com' }), /credentials/);
 	assert.throws(() => readConfig({ ...ENV, DOTPULSE_URL: '' }), /url/);
 	assert.throws(() => readConfig({ ...ENV, DOTPULSE_PREFIX: 'D(P' }), /prefix/);
 	assert.equal(readConfig({ ...ENV, DOTPULSE_PREFIX: 'WEB' }).prefix, 'WEB');
@@ -73,7 +76,10 @@ test('findRefs: whole references only, any case, no repeats, in order', () => {
 	assert.deepEqual(findRefs(['XDP-1 DP-0 DP-01 DP-12a DP-1234567890 (DP-5)']), [5]);
 	assert.deepEqual(findRefs(['WEB-4 DP-4'], 'WEB'), [4]);
 	assert.deepEqual(findRefs([null, undefined, '']), []);
-	assert.equal(findRefs([Array.from({ length: 30 }, (_, i) => `DP-${i + 1}`).join(' ')]).length, 20);
+	assert.equal(findRefs([Array.from({ length: 30 }, (_, i) => `DP-${i + 1}`).join(' ')]).length, 30);
+	const many = PR();
+	many.pull_request.body = Array.from({ length: 30 }, (_, i) => `DP-${i + 1}`).join(' ');
+	assert.equal(eventLogs('pull_request', many).length, 20);
 });
 
 test('eventLogs: opened PR logs every task it mentions', () => {
@@ -104,6 +110,20 @@ test('eventLogs: an edit logs only the tasks it added', () => {
 	assert.deepEqual(logs.map((l) => l.taskId), [12]);
 	assert.equal(logs[0].key, 'PR acme/web#45 linked:');
 	assert.deepEqual(eventLogs('pull_request', PR({ action: 'edited', changes: {} })), []);
+
+	// More than 20 refs: adding a 21st links it; reordering an existing 21st logs nothing.
+	const twenty = Array.from({ length: 20 }, (_, i) => `DP-${i + 1}`).join(' ');
+	const add21 = PR({ action: 'edited', changes: { title: { from: 'x' }, body: { from: twenty } } });
+	add21.pull_request.title = 'x';
+	add21.pull_request.head.ref = 'main';
+	add21.pull_request.body = `${twenty} DP-21`;
+	assert.deepEqual(eventLogs('pull_request', add21).map((l) => l.taskId), [21]);
+
+	const reorder = PR({ action: 'edited', changes: { title: { from: 'x' }, body: { from: `${twenty} DP-21` } } });
+	reorder.pull_request.title = 'x';
+	reorder.pull_request.head.ref = 'main';
+	reorder.pull_request.body = `DP-21 ${twenty}`;
+	assert.deepEqual(eventLogs('pull_request', reorder), []);
 });
 
 test('eventLogs: push groups new commits by task', () => {
@@ -184,6 +204,11 @@ test('run: no reference, no token, forks, untrusted titles', async () => {
 	const f = await runWith(fork, {}, { DOTPULSE_TOKEN: '' });
 	assert.equal(f.code, 0);
 	assert.match(f.out[0], /^::notice::.*forks/);
+	const deletedFork = PR();
+	deletedFork.pull_request.head = { ref: 'patch-1', repo: null };
+	const df = await runWith(deletedFork, {}, { DOTPULSE_TOKEN: '' });
+	assert.equal(df.code, 0);
+	assert.match(df.out[0], /^::notice::.*forks/);
 	const missing = await runWith(PR(), {}, { DOTPULSE_TOKEN: '' });
 	assert.equal(missing.code, 1);
 

@@ -52,14 +52,14 @@ the GitHub repository's settings.
         runs-on: ubuntu-latest
         timeout-minutes: 5
         steps:
-          - uses: davmont/dotPulse/integrations/github@master
+          - uses: davmont/dotPulse/integrations/github@v3.3.4
             with:
               url: ${{ vars.DOTPULSE_URL }}
               token: ${{ secrets.DOTPULSE_TOKEN }}
     ```
 
-    `@master` follows the latest release. To stay on one version, write its release tag
-    instead, such as the version your site runs.
+    Pin to a release tag matching your site (or a commit SHA) when passing a write
+    token; `@master` tracks the latest release.
 
 5. Open a pull request with `DP-` and the number of a test task in its title. Its
    **Checks** tab shows the *dotPulse* workflow, and the task has a new log.
@@ -112,11 +112,14 @@ each task.
 - **The workflow fails with "is the API turned on?"**: turn on the REST API, or check
   `DOTPULSE_URL`.
 - **Pull requests from forks are not logged**: GitHub does not give secrets to the
-  workflows of pull requests from forks. The workflow says so and succeeds. To log them,
+  workflows of pull requests from forks (including after a fork is deleted). The workflow
+  says so and succeeds. To log them,
   write `pull_request_target` instead of `pull_request` in the workflow: it then runs with
   the repository's secrets. The Action does not run the fork's code, but anyone who opens
   a pull request can then add logs on the tasks the GitHub user may log work on. Do it
   only if you accept that.
+- **Dependabot pull requests fail with an empty token**: Dependabot pull requests only
+  receive secrets added under **Settings › Secrets and variables › Dependabot**.
 
 For developers, the Action is `integrations/github/` in the repository; it uses the
 [REST API](../developer/api.md) and nothing else.

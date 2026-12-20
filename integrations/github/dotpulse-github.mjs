@@ -24,7 +24,7 @@ const MAX_COMMITS = 20;
 // ---- configuration
 
 export function readConfig(env = process.env) {
-	const url = (env.DOTPULSE_URL || '').trim().replace(/\/+(api\.php)?$/, '');
+	const url = (env.DOTPULSE_URL || '').trim().replace(/\/+(?:api\.php\/?)?$/, '');
 	const token = (env.DOTPULSE_TOKEN || '').trim();
 	const prefix = (env.DOTPULSE_PREFIX || 'DP').trim();
 	if (!url) {
@@ -35,6 +35,9 @@ export function readConfig(env = process.env) {
 		parsed = new URL(url);
 	} catch {
 		throw new Error(`The url input is not a valid address: ${url}`);
+	}
+	if (parsed.username || parsed.password || parsed.search || parsed.hash) {
+		throw new Error('The url input must not include credentials, a query string or a #fragment.');
 	}
 	const local = ['localhost', '127.0.0.1', '[::1]'].includes(parsed.hostname);
 	if (parsed.protocol !== 'https:' && !(parsed.protocol === 'http:' && (local || env.DOTPULSE_ALLOW_HTTP === '1'))) {
@@ -122,7 +125,7 @@ export function findRefs(texts, prefix = 'DP') {
 			}
 		}
 	}
-	return ids.slice(0, MAX_TASKS);
+	return ids;
 }
 
 const oneLine = (s, max = 200) => {
@@ -188,7 +191,7 @@ function pullRequestLogs(payload, repository, prefix) {
 		line = `Pull request ${repo}#${pr.number} merged into ${pr.base.ref}${by}`;
 	}
 	const description = `${line}.\n${oneLine(pr.title, 500)}\n${pr.html_url || ''}`.trim();
-	return ids.map((taskId) => ({
+	return ids.slice(0, MAX_TASKS).map((taskId) => ({
 		taskId, key, summary: `${key} ${oneLine(pr.title)}`.slice(0, 255), description,
 	}));
 }
@@ -256,7 +259,7 @@ export async function run({ env = process.env, fetchImpl = globalThis.fetch, rea
 	}
 	if (!config.token) {
 		const pr = payload.pull_request;
-		if (pr && pr.head && pr.head.repo && pr.base && pr.base.repo && pr.head.repo.full_name !== pr.base.repo.full_name) {
+		if (pr && pr.base && pr.base.repo && (!pr.head || !pr.head.repo || pr.head.repo.full_name !== pr.base.repo.full_name)) {
 			say('::notice::dotPulse: skipped, GitHub does not give secrets to pull requests from forks.');
 			return 0;
 		}

@@ -55,14 +55,14 @@ configuración del repositorio de GitHub.
         runs-on: ubuntu-latest
         timeout-minutes: 5
         steps:
-          - uses: davmont/dotPulse/integrations/github@master
+          - uses: davmont/dotPulse/integrations/github@v3.3.4
             with:
               url: ${{ vars.DOTPULSE_URL }}
               token: ${{ secrets.DOTPULSE_TOKEN }}
     ```
 
-    `@master` sigue la última versión publicada. Para quedarse en una versión, escriba
-    en su lugar su etiqueta, por ejemplo la de la versión que usa su sitio.
+    Fije una etiqueta de versión acorde con su sitio (o un SHA de commit) cuando pase un
+    token de escritura; `@master` sigue la última versión publicada.
 
 5. Abra un pull request con `DP-` y el número de una tarea de prueba en el título. Su
    pestaña **Checks** muestra el workflow *dotPulse*, y la tarea tiene un registro nuevo.
@@ -115,11 +115,15 @@ hecho con cada tarea. Sus mensajes están en inglés.
 - **El workflow falla con "is the API turned on?"**: active la REST API o revise
   `DOTPULSE_URL`.
 - **Los pull requests de forks no se registran**: GitHub no da los secretos a los
-  workflows de los pull requests que vienen de forks. El workflow lo indica y termina
+  workflows de los pull requests que vienen de forks (tampoco si el fork ya se borró). El
+  workflow lo indica y termina
   bien. Para registrarlos, escriba `pull_request_target` en lugar de `pull_request` en el
   workflow: entonces se ejecuta con los secretos del repositorio. La Action no ejecuta el
   código del fork, pero cualquiera que abra un pull request podrá añadir registros en las
   tareas en las que el usuario GitHub puede registrar trabajo. Hágalo solo si lo acepta.
+- **Los pull requests de Dependabot fallan con token vacío**: los pull requests de
+  Dependabot solo reciben los secretos añadidos en
+  **Settings › Secrets and variables › Dependabot**.
 
 Para desarrolladores, la Action está en `integrations/github/` del repositorio; usa la
 [REST API](../developer/api.md) y nada más.

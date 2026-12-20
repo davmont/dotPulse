@@ -16,7 +16,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - uses: davmont/dotPulse/integrations/github@master
+      # Pin to the release tag matching your site (or a commit SHA) when using a write token.
+      - uses: davmont/dotPulse/integrations/github@v3.3.4
         with:
           url: ${{ vars.DOTPULSE_URL }}
           token: ${{ secrets.DOTPULSE_TOKEN }}
