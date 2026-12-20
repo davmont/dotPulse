@@ -25,7 +25,7 @@ unless they have already asked for exactly that change. Dates are the server's l
 // ---- configuration
 
 export function readConfig(env = process.env) {
-	const url = (env.DOTPULSE_URL || '').trim().replace(/\/+(api\.php)?$/, '');
+	const url = (env.DOTPULSE_URL || '').trim().replace(/\/+(?:api\.php\/?)?$/, '');
 	const token = (env.DOTPULSE_TOKEN || '').trim();
 	if (!url || !token) {
 		throw new Error('Set DOTPULSE_URL (the address of your dotPulse site) and DOTPULSE_TOKEN '
@@ -36,6 +36,9 @@ export function readConfig(env = process.env) {
 		parsed = new URL(url);
 	} catch {
 		throw new Error(`DOTPULSE_URL is not a valid address: ${url}`);
+	}
+	if (parsed.username || parsed.password || parsed.search || parsed.hash) {
+		throw new Error('DOTPULSE_URL must not include credentials, a query string or a #fragment.');
 	}
 	const local = ['localhost', '127.0.0.1', '[::1]'].includes(parsed.hostname);
 	if (parsed.protocol !== 'https:' && !(parsed.protocol === 'http:' && (local || env.DOTPULSE_ALLOW_HTTP === '1'))) {
@@ -157,6 +160,7 @@ function taskSummary(t) {
 		percent_complete: t.percent_complete,
 		priority: t.priority,
 		milestone: t.milestone || undefined,
+		dynamic: t.dynamic || undefined,
 		hours_worked: t.hours_worked,
 		assignees: t.assignees.map((a) => a.name || `user ${a.user_id}`),
 	};
@@ -243,16 +247,17 @@ export const TOOLS = [
 				offset = page.meta.next_offset;
 			}
 			const now = localNow();
-			const open = tasks.filter((t) => t.percent_complete < 100);
+			const leaf = tasks.filter((t) => !t.dynamic);
+			const open = leaf.filter((t) => t.percent_complete < 100);
 			const overdue = open.filter((t) => t.end_date && t.end_date < now);
 			return {
 				project: { ...projectSummary(project), description: project.description },
 				tasks: {
-					total: tasks.length,
-					finished: tasks.length - open.length,
+					total: leaf.length,
+					finished: leaf.length - open.length,
 					open: open.length,
 					overdue: overdue.length,
-					hours_worked: Math.round(tasks.reduce((s, t) => s + (t.hours_worked || 0), 0) * 100) / 100,
+					hours_worked: Math.round(leaf.reduce((s, t) => s + (t.hours_worked || 0), 0) * 100) / 100,
 					more_than_listed: offset !== null || undefined,
 				},
 				overdue_tasks: overdue.map(taskSummary),
@@ -410,7 +415,7 @@ export const TOOLS = [
 				description: { type: 'string' },
 				start_date: date('Start (default today).'),
 				end_date: date('End (default the start).'),
-				duration: { type: 'number', minimum: 0, description: 'Planned work.' },
+				duration: { type: 'number', minimum: 0, maximum: 99999, description: 'Planned work.' },
 				duration_unit: { type: 'string', enum: ['hours', 'days'] },
 				priority,
 				milestone: { type: 'boolean' },
@@ -449,8 +454,8 @@ export class McpServer {
 			try {
 				this.scope = (await this.api.get('/v1/me')).data.token_scope;
 			} catch (e) {
-				this.log(`could not read the token's access (${e.message}); listing every tool`);
-				return TOOLS;
+				this.log(`could not read the token's access (${e.message}); listing read-only tools`);
+				return TOOLS.filter((t) => !t.write);
 			}
 		}
 		return this.scope === 'write' ? TOOLS : TOOLS.filter((t) => !t.write);
@@ -458,8 +463,10 @@ export class McpServer {
 
 	/** Answers one JSON-RPC message; null for notifications. */
 	async handle(msg) {
-		if (!msg || msg.jsonrpc !== '2.0' || typeof msg.method !== 'string') {
-			return msg && msg.id !== undefined ? this.error(msg.id ?? null, -32600, 'Invalid request') : null;
+		if (!msg || typeof msg !== 'object' || Array.isArray(msg) || msg.jsonrpc !== '2.0' || typeof msg.method !== 'string') {
+			const reqId = msg && typeof msg === 'object' && !Array.isArray(msg)
+				&& (typeof msg.id === 'string' || typeof msg.id === 'number') ? msg.id : null;
+			return this.error(reqId, -32600, 'Invalid request');
 		}
 		const isNotification = msg.id === undefined;
 		try {
@@ -533,20 +540,20 @@ export class McpServer {
 
 /** Checks required arguments, types, enums and bounds (enough for these schemas). */
 export function checkArgs(schema, args) {
-	if (typeof args !== 'object' || Array.isArray(args)) {
+	if (!args || typeof args !== 'object' || Array.isArray(args)) {
 		return 'Arguments must be an object.';
 	}
 	for (const key of schema.required || []) {
-		if (args[key] === undefined || args[key] === null) {
+		if (!Object.hasOwn(args, key) || args[key] === undefined || args[key] === null) {
 			return `${key} is required.`;
 		}
 	}
 	for (const [key, value] of Object.entries(args)) {
-		const prop = schema.properties[key];
-		if (!prop) {
+		if (!Object.hasOwn(schema.properties, key)) {
 			return `Unknown argument: ${key}.`;
 		}
-		if (value !== null && !matches(prop, value)) {
+		const prop = schema.properties[key];
+		if (value === null || !matches(prop, value)) {
 			return `${key} is not valid: ${prop.description || JSON.stringify(prop)}`;
 		}
 	}

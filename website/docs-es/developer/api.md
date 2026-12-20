@@ -113,7 +113,8 @@ curl -H "Authorization: Bearer $TOKEN" https://pm.example.com/api.php/v1/me
 ### GET /v1/me { #get-v1me }
 
 El usuario del token: `id`, `username`, `first_name`, `last_name`, `email`, `company_id`,
-`locale` y `token_scope` (`read` o `write`).
+`locale`, `token_scope` (`read` o `write`) y `server_time` (la hora local actual del
+servidor).
 
 ### GET /v1/projects { #get-v1projects }
 
@@ -177,11 +178,11 @@ Cambia los campos enviados, al menos uno de:
 
 | Campo | |
 | --- | --- |
-| `percent_complete` | Un entero, 0-100. Poner el 100 % en una tarea sin fecha de fin pone la fecha de fin en el momento actual, como hace el formulario web. |
+| `percent_complete` | Un entero, 0-100. Poner el 100 % en una tarea sin fecha de fin pone la fecha de fin en el momento actual, como hace el formulario web. Se rechaza (422 `dynamic_task`) en una tarea dinámica cuyo avance viene de sus subtareas. |
 | `priority` | -1, 0 o 1 |
 | `name` | Texto, se corta a 255 caracteres |
 | `description` | Texto |
-| `start_date`, `end_date` | Fechas como en los registros, más abajo; una fecha sin hora, como al crear una tarea. Se rechazan (422 `dynamic_task`) en una tarea cuyas fechas vienen de sus subtareas; las tareas que dependen de esta se mueven como en el formulario web. |
+| `start_date`, `end_date` | Fechas como en los registros, más abajo; una fecha sin hora, como al crear una tarea. Se rechazan (422 `dynamic_task`) en una tarea cuyas fechas vienen de sus subtareas; cuando *Restringir edición de tiempo de tareas* está activo, solo el propietario de la tarea, el propietario del proyecto o un administrador pueden cambiar las fechas (403 en caso contrario). Las tareas que dependen de esta se mueven como en el formulario web. |
 | `assignees` | Una lista de ids de usuario (consulte `GET /v1/users`); sustituye a los asignados, cada uno al 100 % |
 
 Necesita un token de escritura y permiso de edición sobre la tarea. Devuelve la
@@ -209,7 +210,9 @@ Campos:
 | `assignees` | no | Ids de usuario (consulte `GET /v1/users`), cada uno al 100 %. De forma predeterminada, el usuario del token, como en el formulario web. |
 
 Necesita un token de escritura, permiso de lectura sobre el proyecto y permiso para
-añadir tareas. Devuelve 201 y la tarea. No se envía ningún correo de aviso.
+añadir tareas. Devuelve 201 y la tarea. Los correos de asignación, los recordatorios
+de vencimiento y los webhooks del proyecto siguen la configuración del sitio, como en
+el formulario web.
 
 ```sh
 curl -X POST -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
@@ -241,7 +244,7 @@ Registra trabajo en una tarea, como el usuario del token. Campos:
 | `summary`, `description` | no | Texto. El resumen se corta a 255 caracteres. |
 | `costcode` | no | Se corta a 8 caracteres |
 | `problem` | no | `true` marca el registro como problema |
-| `percent_complete` | no | Cambia también el avance de la tarea (un entero, 0-100) |
+| `percent_complete` | no | Cambia también el avance de la tarea (un entero, 0-100). Se rechaza (422 `dynamic_task`) en una tarea dinámica cuyo avance viene de sus subtareas. |
 
 Necesita un token de escritura, permiso de edición sobre la tarea y permiso para
 añadir registros de tareas, como la pestaña **Historial**. Devuelve 201 y el

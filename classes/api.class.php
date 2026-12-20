@@ -178,11 +178,23 @@ class CApi
 			'company_id' => (int)$this->AppUI->user_company,
 			'locale' => $this->AppUI->user_locale,
 			'token_scope' => $this->scope,
+			'server_time' => date('Y-m-d\TH:i:s'),
 		));
+	}
+
+	function requireModule($mod, $write = false)
+	{
+		if (!$this->AppUI->isActiveModule($mod) || !getPermission($mod, 'access')) {
+			$this->fail(403, 'forbidden', 'You may not access ' . $mod . '.');
+		}
+		if ($write && !getPermission($mod, 'edit') && !getPermission($mod, 'add')) {
+			$this->fail(403, 'forbidden', 'You may not change ' . $mod . '.');
+		}
 	}
 
 	function listProjects()
 	{
+		$this->requireModule('projects');
 		list($limit, $offset) = $this->paging();
 		$q = $this->projectQuery();
 		$status = $this->intParam('status');
@@ -205,6 +217,7 @@ class CApi
 
 	function getProject($id)
 	{
+		$this->requireModule('projects');
 		if (!getPermission('projects', 'view', $id)) {
 			$this->fail(404, 'not_found', 'No such project.');
 		}
@@ -220,12 +233,14 @@ class CApi
 
 	function listProjectTasks($id)
 	{
+		$this->requireModule('tasks');
 		$this->getProject($id);
 		return $this->taskList(array('t.task_project = ' . (int)$id));
 	}
 
 	function listTasks()
 	{
+		$this->requireModule('tasks');
 		$where = array();
 		$joins = array();
 		$project = $this->intParam('project');
@@ -234,7 +249,7 @@ class CApi
 		}
 		$assigned = dPgetParam($_GET, 'assigned');
 		if ($assigned !== null) {
-			$uid = $assigned === 'me' ? $this->user_id : (ctype_digit((string)$assigned) ? (int)$assigned : -1);
+			$uid = $assigned === 'me' ? $this->user_id : ((is_string($assigned) && ctype_digit($assigned)) ? (int)$assigned : -1);
 			if ($uid < 0) {
 				$this->fail(400, 'invalid_parameter', 'assigned must be "me" or a user id.');
 			}
@@ -257,6 +272,7 @@ class CApi
 
 	function getTask($id)
 	{
+		$this->requireModule('tasks');
 		$task = $this->loadTask($id);
 		$data = $this->task($this->taskRow($id));
 		$data['description'] = $task->task_description;
@@ -265,12 +281,11 @@ class CApi
 
 	function updateTask($id)
 	{
+		$this->requireModule('tasks', true);
 		$task = $this->loadTask($id);
 		if (!getPermission('tasks', 'edit', $id)) {
 			$this->fail(403, 'forbidden', 'You may not edit this task.');
 		}
-		// load() HTML-encodes the text fields: decode them before the new values are set.
-		$task->htmlDecode();
 		$body = $this->body(array('percent_complete', 'priority', 'name', 'description', 'start_date', 'end_date', 'assignees'));
 		if (!$body) {
 			$this->fail(400, 'invalid_body', 'Send at least one of percent_complete, priority, name, description, '
@@ -286,6 +301,9 @@ class CApi
 			if ((int)$task->task_dynamic == 1) {
 				$this->fail(422, 'dynamic_task', 'The dates of this task come from its subtasks.');
 			}
+			if (!$task->canUserEditTimeInformation()) {
+				$this->fail(403, 'forbidden', 'You may not edit the dates of this task.');
+			}
 			if (isset($body['start_date'])) {
 				$task->task_start_date = $this->dateValue($body['start_date'], 'start_date', $this->dayStart());
 			}
@@ -296,6 +314,9 @@ class CApi
 		}
 		$assignees = isset($body['assignees']) ? $this->assigneesValue($body['assignees']) : null;
 		if (isset($body['percent_complete'])) {
+			if ((int)$task->task_dynamic == 1) {
+				$this->fail(422, 'dynamic_task', 'The progress of this task comes from its subtasks.');
+			}
 			$pc = $this->intValue($body['percent_complete'], 0, 100, 'percent_complete');
 			$task->task_percent_complete = $pc;
 			if ($pc >= 100 && (!$task->task_end_date || $task->task_end_date == '0000-00-00 00:00:00')) {
@@ -311,7 +332,10 @@ class CApi
 		if ($assignees !== null) {
 			$this->assign($task, $assignees);
 		}
-		return $this->getTask($id);
+		if (isset($body['end_date']) || isset($body['percent_complete'])) {
+			$task->addReminder();
+		}
+		return $this->savedTask($id);
 	}
 
 	/**
@@ -321,6 +345,7 @@ class CApi
 	function createTask($project_id)
 	{
 		$this->getProject($project_id);
+		$this->requireModule('tasks', true);
 		if (!getPermission('tasks', 'add')) {
 			$this->fail(403, 'forbidden', 'You may not add tasks.');
 		}
@@ -343,8 +368,12 @@ class CApi
 		$task->task_priority = isset($body['priority']) ? $this->intValue($body['priority'], -1, 1, 'priority') : 0;
 		$task->task_milestone = empty($body['milestone']) ? 0 : 1;
 		$start = $this->dateValue($body['start_date'] ?? date('Y-m-d'), 'start_date', $this->dayStart());
-		$end = isset($body['end_date']) ? $this->dateValue($body['end_date'], 'end_date', $this->dayEnd())
-			: date('Y-m-d', strtotime($start)) . sprintf(' %02d:00:00', max($this->dayEnd(), (int)substr($start, 11, 2)));
+		if (isset($body['end_date'])) {
+			$end = $this->dateValue($body['end_date'], 'end_date', $this->dayEnd());
+		} else {
+			$defaultEnd = substr($start, 0, 10) . sprintf(' %02d:00:00', $this->dayEnd());
+			$end = $defaultEnd < $start ? $start : $defaultEnd;
+		}
 		$this->checkDates($start, $end);
 		$task->task_start_date = $start;
 		$task->task_end_date = $end;
@@ -360,7 +389,7 @@ class CApi
 		}
 		$task->task_duration_type = $unit == 'days' ? 24 : 1;
 		$task->task_parent = 0;
-		if (!empty($body['parent_id'])) {
+		if (isset($body['parent_id']) && $body['parent_id'] !== null && $body['parent_id'] !== '') {
 			$parent_id = $this->intValue($body['parent_id'], 1, PHP_INT_MAX, 'parent_id');
 			$parent = $this->taskRow($parent_id);
 			if (!$parent || !$this->canAccessTask($parent) || (int)$parent['task_project'] != (int)$project_id) {
@@ -373,19 +402,14 @@ class CApi
 			$this->fail(422, 'not_saved', is_array($msg) ? implode(' ', $msg) : (string)$msg);
 		}
 		$this->assign($task, $assignees);
-		if ($task->task_parent) {
-			$parent = new CTask;
-			$parent->load($task->task_parent);
-			if ((int)$parent->task_dynamic == 1) {
-				$parent->updateDynamics(true);
-			}
-		}
-		return $this->getTask((int)$task->task_id);
+		$task->addReminder();
+		return $this->savedTask((int)$task->task_id);
 	}
 
 	/** GET /v1/users: the users the token's user may assign tasks to, as the task form lists them. */
 	function listUsers()
 	{
+		$this->requireModule('tasks');
 		$perms =& $this->AppUI->acl();
 		$data = array();
 		foreach ($perms->getPermittedUsers('tasks') as $id => $name) {
@@ -396,8 +420,9 @@ class CApi
 
 	function listTaskLogs($id)
 	{
+		$this->requireModule('tasks');
 		$this->loadTask($id);
-		if (!getPermission('task_log', 'view', $id)) {
+		if (!getPermission('task_log', 'access') || !getPermission('task_log', 'view', $id)) {
 			$this->fail(403, 'forbidden', 'You may not read the logs of this task.');
 		}
 		list($limit, $offset) = $this->paging();
@@ -413,8 +438,10 @@ class CApi
 
 	function addTaskLog($id)
 	{
+		$this->requireModule('tasks', true);
 		$task = $this->loadTask($id);
-		if (!getPermission('tasks', 'edit', $id) || !getPermission('task_log', 'add', $id)) {
+		if (!getPermission('task_log', 'access') || (!getPermission('task_log', 'add') && !getPermission('task_log', 'edit'))
+				|| !getPermission('tasks', 'edit', $id) || !getPermission('task_log', 'add', $id)) {
 			$this->fail(403, 'forbidden', 'You may not log work on this task.');
 		}
 		$body = $this->body(array('hours', 'date', 'summary', 'description', 'costcode', 'problem', 'percent_complete'));
@@ -424,8 +451,13 @@ class CApi
 		$date = isset($body['date']) ? $this->dateValue($body['date'], 'date') : date('Y-m-d H:i:s');
 		// Checked before anything is saved: an invalid value used to answer 400 after the log
 		// had been written.
-		$percent = isset($body['percent_complete'])
-			? $this->intValue($body['percent_complete'], 0, 100, 'percent_complete') : null;
+		$percent = null;
+		if (isset($body['percent_complete'])) {
+			if ((int)$task->task_dynamic == 1) {
+				$this->fail(422, 'dynamic_task', 'The progress of this task comes from its subtasks.');
+			}
+			$percent = $this->intValue($body['percent_complete'], 0, 100, 'percent_complete');
+		}
 		$log = new CTaskLog;
 		$log->task_log_task = (int)$id;
 		$log->task_log_creator = $this->user_id;
@@ -444,8 +476,12 @@ class CApi
 				&& (!$task->task_end_date || $task->task_end_date == '0000-00-00 00:00:00')) {
 				$task->task_end_date = $date;
 			}
-			$task->htmlDecode();
 			$task->store();
+			$task->addReminder();
+		} elseif ($task->task_parent && (int)$task->task_parent != (int)$task->task_id) {
+			$parent = new CTask;
+			$parent->load((int)$task->task_parent);
+			$parent->updateDynamics();
 		}
 		$q = new DBQuery;
 		$q->addTable('task_log');
@@ -492,7 +528,7 @@ class CApi
 		}
 		$q->addOrder('t.task_project, t.task_start_date, t.task_id');
 		// Rows the user may not access are skipped, so read in batches until the page is full.
-		$data = array();
+		$kept = array();
 		$pos = $offset;
 		$next = null;
 		while (true) {
@@ -504,17 +540,17 @@ class CApi
 				if (!$this->canAccessTask($row)) {
 					continue;
 				}
-				if (count($data) == $limit) {
+				if (count($kept) == $limit) {
 					$next = $pos - 1;
 					break 2;
 				}
-				$data[] = $this->task($row);
+				$kept[] = $row;
 			}
 			if (count($rows) < self::MAX_LIMIT) {
 				break;
 			}
 		}
-		return array('data' => $data, 'meta' => array('limit' => $limit, 'offset' => $offset, 'next_offset' => $next));
+		return array('data' => $this->tasks($kept), 'meta' => array('limit' => $limit, 'offset' => $offset, 'next_offset' => $next));
 	}
 
 	function taskQuery()
@@ -549,6 +585,25 @@ class CApi
 		$q = $this->taskQuery();
 		$q->addWhere('t.task_id = ' . (int)$id);
 		return $q->loadHash();
+	}
+
+	/** Reads a task directly by id after an already-authorized write (so self-unassignment still returns 200 and audits). */
+	function savedTask($id)
+	{
+		$q = new DBQuery;
+		$q->addTable('tasks', 't');
+		$q->addQuery('t.task_id, t.task_name, t.task_project, t.task_parent, t.task_milestone, t.task_owner, '
+			. 't.task_start_date, t.task_end_date, t.task_duration, t.task_duration_type, t.task_status, '
+			. 't.task_priority, t.task_percent_complete, t.task_dynamic, t.task_access, t.task_hours_worked, '
+			. 't.task_description');
+		$q->addWhere('t.task_id = ' . (int)$id);
+		$row = $q->loadHash();
+		if (!$row) {
+			$this->fail(404, 'not_found', 'No such task.');
+		}
+		$data = $this->task($row);
+		$data['description'] = $row['task_description'];
+		return array('data' => $data);
 	}
 
 	/** The task when the user may view it (404 otherwise, so ids do not leak). */
@@ -590,39 +645,71 @@ class CApi
 
 	function task($r)
 	{
+		$list = $this->tasks(array($r));
+		return $list[0];
+	}
+
+	function tasks($rows)
+	{
+		if (!$rows) {
+			return array();
+		}
+		$ids = array_values(array_unique(array_map('intval', array_column($rows, 'task_id'))));
+		$in = implode(',', $ids);
+
 		$q = new DBQuery;
 		$q->addTable('user_tasks', 'ut');
 		$q->leftJoin('users', 'u', 'u.user_id = ut.user_id');
 		$q->leftJoin('contacts', 'con', 'con.contact_id = u.user_contact');
-		$q->addQuery('ut.user_id, ut.perc_assignment, con.contact_first_name, con.contact_last_name');
-		$q->addWhere('ut.task_id = ' . (int)$r['task_id']);
-		$q->addOrder('ut.user_id');
-		$assignees = array();
+		$q->addQuery('ut.task_id, ut.user_id, ut.perc_assignment, con.contact_first_name, con.contact_last_name');
+		$q->addWhere('ut.task_id IN (' . $in . ')');
+		$q->addOrder('ut.task_id, ut.user_id');
+		$assigneesByTask = array();
 		foreach ($q->loadList() as $a) {
-			$assignees[] = array(
+			$assigneesByTask[(int)$a['task_id']][] = array(
 				'user_id' => (int)$a['user_id'],
 				'name' => trim($a['contact_first_name'] . ' ' . $a['contact_last_name']),
 				'percent' => (int)$a['perc_assignment'],
 			);
 		}
-		return array(
-			'id' => (int)$r['task_id'],
-			'name' => $r['task_name'],
-			'project_id' => (int)$r['task_project'],
-			'parent_id' => (int)$r['task_parent'] == (int)$r['task_id'] ? null : (int)$r['task_parent'],
-			'milestone' => (bool)$r['task_milestone'],
-			'dynamic' => (bool)$r['task_dynamic'],
-			'owner_id' => (int)$r['task_owner'],
-			'start_date' => $this->date($r['task_start_date']),
-			'end_date' => $this->date($r['task_end_date']),
-			'duration' => (float)$r['task_duration'],
-			'duration_unit' => (int)$r['task_duration_type'] == 24 ? 'days' : 'hours',
-			'status' => (int)$r['task_status'],
-			'priority' => (int)$r['task_priority'],
-			'percent_complete' => (int)$r['task_percent_complete'],
-			'hours_worked' => (float)$r['task_hours_worked'],
-			'assignees' => $assignees,
-		);
+
+		$q = new DBQuery;
+		$q->addTable('task_log');
+		$q->addQuery('task_log_task, SUM(task_log_hours) AS hours');
+		$q->addWhere('task_log_task IN (' . $in . ')');
+		$q->addGroup('task_log_task');
+		$loggedByTask = array();
+		foreach ($q->loadList() as $l) {
+			$loggedByTask[(int)$l['task_log_task']] = (float)$l['hours'];
+		}
+
+		$out = array();
+		foreach ($rows as $r) {
+			$tid = (int)$r['task_id'];
+			$dynamic = (int)$r['task_dynamic'] == 1;
+			$hours = $dynamic
+				? (float)$r['task_hours_worked']
+				: ((float)$r['task_hours_worked'] + ($loggedByTask[$tid] ?? 0.0));
+			$out[] = array(
+				'id' => $tid,
+				'name' => $r['task_name'],
+				'project_id' => (int)$r['task_project'],
+				'parent_id' => (int)$r['task_parent'] == $tid ? null : (int)$r['task_parent'],
+				'milestone' => (bool)$r['task_milestone'],
+				'dynamic' => $dynamic,
+				'owner_id' => (int)$r['task_owner'],
+				'start_date' => $this->date($r['task_start_date']),
+				'end_date' => $this->date($r['task_end_date']),
+				'duration' => (float)$r['task_duration'],
+				'duration_unit' => (int)$r['task_duration_type'] == 24 ? 'days' : 'hours',
+				'status' => (int)$r['task_status'],
+				'priority' => (int)$r['task_priority'],
+				'percent_complete' => (int)$r['task_percent_complete'],
+				'hours_worked' => round($hours, 3),
+				'assignees' => $assigneesByTask[$tid] ?? array(),
+			);
+		}
+		return $out;
 	}
 
 	function taskLog($r)
@@ -718,10 +805,14 @@ class CApi
 
 	function nameValue($value)
 	{
-		if (!is_string($value) || trim($value) === '') {
+		if (!is_string($value)) {
 			$this->fail(400, 'invalid_parameter', 'name must be a non-empty string.');
 		}
-		return mb_substr(trim($value), 0, 255);
+		$clean = trim((string)preg_replace('/[\r\n]+/', ' ', $value));
+		if ($clean === '') {
+			$this->fail(400, 'invalid_parameter', 'name must be a non-empty string.');
+		}
+		return mb_substr($clean, 0, 255);
 	}
 
 	/**
@@ -731,9 +822,13 @@ class CApi
 	 */
 	function dateValue($value, $name, $hour = null)
 	{
-		$ts = is_string($value) && preg_match('/^\d{4}-\d{2}-\d{2}([T ]\d{2}:\d{2}(:\d{2})?)?$/', $value)
-			? strtotime($value) : false;
-		if ($ts === false) {
+		$m = array();
+		$valid = is_string($value)
+			&& preg_match('/^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2})(?::(\d{2}))?)?$/', $value, $m)
+			&& checkdate((int)$m[2], (int)$m[3], (int)$m[1])
+			&& (!isset($m[4]) || ((int)$m[4] <= 23 && (int)$m[5] <= 59 && (!isset($m[6]) || $m[6] === '' || (int)$m[6] <= 59)));
+		$ts = $valid ? strtotime($value) : false;
+		if ($ts === false || date('Y-m-d', $ts) !== ($m[1] . '-' . $m[2] . '-' . $m[3])) {
 			$this->fail(400, 'invalid_parameter', $name . ' must be YYYY-MM-DD or YYYY-MM-DDTHH:MM:SS.');
 		}
 		if ($hour !== null && strlen($value) == 10) {
@@ -801,7 +896,7 @@ class CApi
 		} elseif ($method == 'POST' && $id) {
 			$object_id = (int)$id;
 		}
-		dPaudit('api.write', $details, $object, $object_id);
+		dPaudit('api.write', $details, $object, $object_id, $this->user_id, $this->username);
 	}
 
 	function text($body, $key)

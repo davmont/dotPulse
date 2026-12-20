@@ -107,7 +107,8 @@ curl -H "Authorization: Bearer $TOKEN" https://pm.example.com/api.php/v1/me
 ### GET /v1/me
 
 The token's user: `id`, `username`, `first_name`, `last_name`, `email`, `company_id`,
-`locale` and `token_scope` (`read` or `write`).
+`locale`, `token_scope` (`read` or `write`) and `server_time` (the server's current
+local time).
 
 ### GET /v1/projects
 
@@ -170,11 +171,11 @@ Changes the fields sent, at least one of:
 
 | Field | |
 | --- | --- |
-| `percent_complete` | An integer, 0-100. Setting 100 % on a task without an end date sets the end date to now, as the web form does. |
+| `percent_complete` | An integer, 0-100. Setting 100 % on a task without an end date sets the end date to now, as the web form does. Refused (422 `dynamic_task`) for a dynamic task whose progress comes from its subtasks. |
 | `priority` | -1, 0 or 1 |
 | `name` | Text, cut to 255 characters |
 | `description` | Text |
-| `start_date`, `end_date` | Dates as in logs below; a date without a time as when creating a task. Refused (422 `dynamic_task`) for a task whose dates come from its subtasks; tasks that depend on this one move as in the web form. |
+| `start_date`, `end_date` | Dates as in logs below; a date without a time as when creating a task. Refused (422 `dynamic_task`) for a task whose dates come from its subtasks; when *Restrict Task Time Editing* is enabled, only the task owner, project owner or an administrator may change dates (403 otherwise). Tasks that depend on this one move as in the web form. |
 | `assignees` | A list of user ids (see `GET /v1/users`); replaces the assignees, each at 100 % |
 
 Needs a write token and edit permission on the task. Returns the task.
@@ -200,7 +201,8 @@ Adds a task to the project, owned and created by the token's user. Fields:
 | `assignees` | no | User ids (see `GET /v1/users`), each at 100 %. Default: the token's user, as in the web form. |
 
 Needs a write token, view permission on the project and add permission on tasks.
-Returns 201 and the task. No notification email is sent.
+Returns 201 and the task. Assignment mails, due-date reminders and project webhooks
+follow the site's configuration, as in the web form.
 
 ```sh
 curl -X POST -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
@@ -231,7 +233,7 @@ Logs work on a task, as the token's user. Fields:
 | `summary`, `description` | no | Text. The summary is cut to 255 characters. |
 | `costcode` | no | Cut to 8 characters |
 | `problem` | no | `true` flags the log as a problem |
-| `percent_complete` | no | Also sets the task's progress (an integer, 0-100) |
+| `percent_complete` | no | Also sets the task's progress (an integer, 0-100). Refused (422 `dynamic_task`) for a dynamic task whose progress comes from its subtasks. |
 
 Needs a write token, edit permission on the task and add permission on task logs,
 like the Log tab. Returns 201 and the log. Add-on modules that extend the web form's

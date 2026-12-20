@@ -42,8 +42,11 @@ test('readConfig: needs the URL and token, https unless local', () => {
 	assert.throws(() => readConfig({ DOTPULSE_URL: 'http://pm.example.com', DOTPULSE_TOKEN: 't' }), /https/);
 	assert.equal(readConfig({ DOTPULSE_URL: 'http://localhost:8089/', DOTPULSE_TOKEN: 't' }).url, 'http://localhost:8089');
 	assert.equal(readConfig({ DOTPULSE_URL: 'http://pm.lan', DOTPULSE_TOKEN: 't', DOTPULSE_ALLOW_HTTP: '1' }).url, 'http://pm.lan');
-	const c = readConfig({ DOTPULSE_URL: 'https://pm.example.com/api.php', DOTPULSE_TOKEN: ' t ', DOTPULSE_READ_ONLY: '1' });
+	const c = readConfig({ DOTPULSE_URL: 'https://pm.example.com/api.php/', DOTPULSE_TOKEN: ' t ', DOTPULSE_READ_ONLY: '1' });
 	assert.deepEqual(c, { url: 'https://pm.example.com', token: 't', readOnly: true });
+	assert.throws(() => readConfig({ DOTPULSE_URL: 'https://pm.example.com/?x=1', DOTPULSE_TOKEN: 't' }), /query string/);
+	assert.throws(() => readConfig({ DOTPULSE_URL: 'https://pm.example.com/#frag', DOTPULSE_TOKEN: 't' }), /fragment/);
+	assert.throws(() => readConfig({ DOTPULSE_URL: 'https://user:pass@pm.example.com', DOTPULSE_TOKEN: 't' }), /credentials/);
 });
 
 test('initialize: echoes a supported protocol version, offers tools and instructions', async () => {
@@ -67,6 +70,8 @@ test('tools/list: write tools only for a write token', async () => {
 	assert.ok(read.includes('my_tasks') && !read.includes('create_task') && !read.includes('log_time'));
 	const forced = await names({ 'GET /v1/me': ME('write') }, { readOnly: true });
 	assert.ok(!forced.includes('update_task'));
+	const unavailable = await names({ 'GET /v1/me': [500, { error: { code: 'server_error', message: 'down' } }] });
+	assert.ok(unavailable.includes('my_tasks') && !unavailable.includes('create_task') && !unavailable.includes('log_time'));
 	for (const t of TOOLS) {
 		assert.equal(typeof t.description, 'string');
 		assert.equal(t.inputSchema.type, 'object');
@@ -115,16 +120,17 @@ test('list_tasks maps the filters to query parameters', async () => {
 });
 
 test('project_status: counts, overdue and open tasks', async () => {
+	const umbrella = { ...TASK, id: 11, dynamic: true, hours_worked: 6.5 };
 	const done = { ...TASK, id: 13, percent_complete: 100 };
-	const later = { ...TASK, id: 14, end_date: '2999-01-01T17:00:00' };
+	const later = { ...TASK, id: 14, end_date: '2999-01-01T17:00:00', dynamic: false };
 	const { s } = server({
 		'GET /v1/projects/1': [200, { data: { id: 1, name: 'P', short_name: 'P', company: { id: 1, name: 'C' }, status_name: 'In Progress', percent_complete: 50, description: 'd' } }],
-		'GET /v1/projects/1/tasks': [200, { data: [TASK, done, later], meta: { next_offset: null } }],
+		'GET /v1/projects/1/tasks': [200, { data: [umbrella, TASK, done, later], meta: { next_offset: null } }],
 	}, { readOnly: true });
 	const out = JSON.parse(text(await s.handle(rpc(1, 'tools/call', { name: 'project_status', arguments: { project_id: 1 } }))));
 	assert.deepEqual(
-		{ total: out.tasks.total, finished: out.tasks.finished, open: out.tasks.open, overdue: out.tasks.overdue },
-		{ total: 3, finished: 1, open: 2, overdue: 1 });
+		{ total: out.tasks.total, finished: out.tasks.finished, open: out.tasks.open, overdue: out.tasks.overdue, hours_worked: out.tasks.hours_worked },
+		{ total: 3, finished: 1, open: 2, overdue: 1, hours_worked: 19.5 });
 	assert.deepEqual(out.overdue_tasks.map((t) => t.id), [12]);
 	assert.deepEqual(out.open_tasks.map((t) => t.id), [12, 14]);
 });
@@ -154,6 +160,9 @@ test('arguments are checked before any request', async () => {
 		['update_task', { task_id: 1 }, /at least one field/],
 		['list_tasks', { assigned_to: 'everyone' }, /assigned_to is not valid/],
 		['create_task', { project_id: 1, name: 'x', assignees: ['2'] }, /assignees is not valid/],
+		['create_task', { project_id: 1, name: 'x', duration: 100000 }, /duration is not valid/],
+		['update_task', { task_id: 1, end_date: null }, /end_date is not valid/],
+		['update_task', { task_id: 1, toString: 'bad' }, /Unknown argument: toString/],
 	];
 	for (const [name, args, re] of bad) {
 		const r = await s.handle(rpc(1, 'tools/call', { name, arguments: args }));
@@ -161,6 +170,7 @@ test('arguments are checked before any request', async () => {
 		assert.match(text(r), re);
 	}
 	assert.ok(calls.every((c) => c.key === 'GET /v1/me'));
+	assert.equal(checkArgs(TOOLS.find((t) => t.name === 'log_time').inputSchema, null), 'Arguments must be an object.');
 	assert.equal(checkArgs(TOOLS.find((t) => t.name === 'log_time').inputSchema, { task_id: 1, hours: 1.5, date: '2026-12-01T10:30' }), null);
 });
 
@@ -185,6 +195,8 @@ test('serve: one JSON message per line, parse errors answered', async () => {
 	const replies = output.read().toString().trim().split('\n').map((l) => JSON.parse(l));
 	assert.deepEqual(replies.map((r) => r.id).sort(), [1, 2, null].sort());
 	assert.equal(replies.find((r) => r.id === null).error.code, -32700);
+	assert.equal((await s.handle({})).error.code, -32600);
+	assert.equal((await s.handle([])).error.code, -32600);
 });
 
 test('localNow has the API date format', () => {
