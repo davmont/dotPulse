@@ -1,0 +1,23 @@
+# Copy to .github/workflows/dotpulse.yml in your repository, then add:
+#   - a repository variable DOTPULSE_URL (Settings > Secrets and variables > Actions > Variables)
+#   - a repository secret DOTPULSE_TOKEN: a read-and-write token of your dotPulse "GitHub" user
+# Pull requests that mention DP-123 in their title, description or branch name are logged
+# on task 123 when they are opened, linked, merged or closed.
+name: dotPulse
+on:
+  pull_request:
+    types: [opened, reopened, ready_for_review, edited, closed]
+  # For teams that push without pull requests, also log commits that mention DP-123:
+  # push:
+  #   branches: [main]
+permissions: {}
+jobs:
+  log:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      # Pin to the release tag matching your site (or a commit SHA) when using a write token.
+      - uses: davmont/dotPulse/integrations/github@v3.3.4
+        with:
+          url: ${{ vars.DOTPULSE_URL }}
+          token: ${{ secrets.DOTPULSE_TOKEN }}

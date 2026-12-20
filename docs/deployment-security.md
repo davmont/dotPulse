@@ -15,7 +15,7 @@ dotPulse directory; without it Apache ignores them silently.
 | Path | Rule |
 |---|---|
 | `modules/`, `lib/`, `classes/`, `functions/`, `includes/`, `style/`, `locales/`, `db/`, `misc/` | `.php`, `.phtml`, `.phar` and `.inc` refused; images, CSS and JS still served |
-| `vendor/`, `tests/`, `tools/`, `scripts/`, `docs/`, `docker/`, `files/`, `mcp/` | Everything refused |
+| `vendor/`, `tests/`, `tools/`, `scripts/`, `docs/`, `docker/`, `files/`, `mcp/`, `integrations/` | Everything refused |
 | Root | `queuescanner.php`, `composer.*`, `package*.json`, `Makefile` and `*.md` refused |
 
 Uploaded files are served by `fileviewer.php?file_id=...` and each user's PDF
@@ -29,7 +29,7 @@ block, before the PHP `location`:
 
 ```nginx
 location ~ ^/(modules|lib|classes|functions|includes|style|locales|db|misc)/.*\.(php|phtml|phar|inc)$ { deny all; }
-location ~ ^/(vendor|tests|tools|scripts|docs|docker|files|mcp)/ { deny all; }
+location ~ ^/(vendor|tests|tools|scripts|docs|docker|files|mcp|integrations)/ { deny all; }
 location ~ ^/queuescanner\.php$ { deny all; }
 location ~ ^/(composer\.(json|lock)|package(-lock)?\.json|Makefile)$ { deny all; }
 location ~ \.md$ { deny all; }
@@ -43,7 +43,8 @@ Each of these must answer 403 (or 404), never 200:
 
 ```sh
 for p in modules/tasks/tasks.class.php vendor/autoload.php includes/config.php \
-         tests/run.php files/ queuescanner.php composer.json mcp/dotpulse-mcp.mjs; do
+         tests/run.php files/ queuescanner.php composer.json mcp/dotpulse-mcp.mjs \
+         integrations/github/action.yml; do
   printf '%-32s %s\n' "$p" "$(curl -s -o /dev/null -w '%{http_code}' "https://your-host/$p")"
 done
 ```
