@@ -98,7 +98,7 @@ check "log work" 201 "j['data']['hours'] == 1.5 and j['data']['summary'] == 'API
 call "$ADMIN_W" GET "v1/tasks/$T/logs"
 check "task logs" 200 "len(j['data']) == 1 and j['data'][0]['creator_id'] == 1"
 call "$ADMIN_W" GET "v1/tasks/$T"
-check "logging work set the progress" 200 "j['data']['percent_complete'] == 60"
+check "logging work set the progress and hours worked" 200 "j['data']['percent_complete'] == 60 and j['data']['hours_worked'] == 1.5"
 call "$ADMIN_W" PATCH "v1/tasks/$T" '{"percent_complete": 100}'
 check "update progress" 200 "j['data']['percent_complete'] == 100"
 call "$ADMIN_W" PATCH "v1/tasks/$T" '{"percent_complete": 101}'
@@ -113,6 +113,68 @@ call "$ADMIN_R" PATCH "v1/tasks/$T" '{"percent_complete": 10}'
 check "read token cannot write: 403" 403 "j['error']['code'] == 'read_only_token'"
 n=$(db -e "SELECT task_name FROM dotp_tasks WHERE task_id = $T")
 [ "$n" = "Seed task A" ] && echo "PASS  task name untouched" || { echo "FAIL  task name changed: $n"; fail=1; }
+
+# Search, overdue, users, creating tasks, editing and assigning them (for AI agents, see tools/mcp).
+call "$ADMIN_W" GET "v1/projects?q=seed"
+check "projects: search by name" 200 "any(p['id'] == $P for p in j['data'])"
+call "$ADMIN_W" GET "v1/projects?q=%25"
+check "projects: % is literal" 200 "not any(p['id'] == $P for p in j['data'])"
+call "$ADMIN_W" GET "v1/tasks?q=task%20A"
+check "tasks: search by name" 200 "[t['id'] for t in j['data']] == [$T]"
+call "$ADMIN_W" GET "v1/users"
+check "users" 200 "{1, 2} <= {u['id'] for u in j['data']} and all(u['name'] for u in j['data'])"
+call "$ADMIN_W" POST "v1/projects/$P/tasks" '{"name": "API task <b>x</b>", "description": "From an agent", "start_date": "2030-01-02", "end_date": "2030-01-04T17:00", "priority": 1, "assignees": [2]}'
+check "create a task" 201 "j['data']['name'] == 'API task <b>x</b>' and j['data']['project_id'] == $P and j['data']['owner_id'] == 1 and [a['user_id'] for a in j['data']['assignees']] == [2] and j['data']['assignees'][0]['name'] and j['data']['end_date'] == '2030-01-04T17:00:00' and j['data']['priority'] == 1"
+NT=$(python3 -c "import json,sys; print(json.loads(sys.argv[1])['data']['id'])" "$BODY" 2>/dev/null || echo 0)
+call "$ADMIN_W" POST "v1/projects/$P/tasks" '{"name": "API subtask", "parent_id": '"$NT"'}'
+check "create a subtask, assigned to the token's user" 201 "j['data']['parent_id'] == $NT and [a['user_id'] for a in j['data']['assignees']] == [1] and j['data']['end_date'].endswith('T17:00:00')"
+call "$ADMIN_W" POST "v1/projects/$P/tasks" '{"description": "no name"}'
+check "create: name required" 400
+call "$ADMIN_W" POST "v1/projects/$P/tasks" '{"name": "x", "start_date": "2030-01-05", "end_date": "2030-01-04"}'
+check "create: end before start: 400" 400
+call "$ADMIN_W" POST "v1/projects/$P/tasks" '{"name": "x", "assignees": [999999]}'
+check "create: unknown assignee: 400" 400
+call "$ADMIN_W" POST "v1/projects/$P/tasks" '{"name": "x", "parent_id": 999999}'
+check "create: parent not in the project: 400" 400
+call "$ADMIN_W" POST "v1/projects/999999/tasks" '{"name": "x"}'
+check "create: unknown project: 404" 404
+call "$ADMIN_R" POST "v1/projects/$P/tasks" '{"name": "x"}'
+check "create: read token: 403" 403
+n=$(db -e "SELECT COUNT(*) FROM dotp_tasks WHERE task_name = 'x'")
+[ "$n" = 0 ] && echo "PASS  refused creations saved nothing" || { echo "FAIL  refused creations saved $n tasks"; fail=1; }
+call "$ADMIN_W" PATCH "v1/tasks/$NT" '{"name": "API task &amp; renamed", "description": "Changed", "end_date": "2020-01-03", "start_date": "2020-01-01", "assignees": [1, 2]}'
+check "edit name, dates and assignees" 200 "j['data']['name'] == 'API task &amp; renamed' and j['data']['description'] == 'Changed' and j['data']['end_date'] == '2020-01-03T17:00:00' and j['data']['start_date'] == '2020-01-01T08:00:00' and [a['user_id'] for a in j['data']['assignees']] == [1, 2]"
+call "$ADMIN_W" PATCH "v1/tasks/$NT" '{"priority": 0}'
+check "partial edit keeps HTML entities" 200 "j['data']['name'] == 'API task &amp; renamed'"
+call "$ADMIN_W" GET "v1/tasks?assigned[]=1"
+check "assigned array rejected without PHP warning" 400
+call "$ADMIN_W" POST "v1/projects/$P/tasks" '{"name": "x", "start_date": "2026-02-31"}'
+check "create: impossible calendar date: 400" 400
+call "$ADMIN_W" POST "v1/projects/$P/tasks" '{"name": "x", "parent_id": 0}'
+check "create: parent_id 0: 400" 400
+call "$ADMIN_W" POST "v1/projects/$P/tasks" '{"name": "API late start", "start_date": "2030-01-02T19:30"}'
+check "create: start past day end clamps default end" 201 "j['data']['start_date'] == '2030-01-02T19:30:00' and j['data']['end_date'] == '2030-01-02T19:30:00'"
+call "$ADMIN_W" PATCH "v1/tasks/$NT" '{"name": "  "}'
+check "edit: empty name: 400" 400
+call "$ADMIN_W" GET "v1/tasks?overdue=1&project=$P"
+check "overdue tasks" 200 "$NT in [t['id'] for t in j['data']] and $T not in [t['id'] for t in j['data']]"
+# Dependency-tracking leaf (31) is not dynamic; umbrella task (1) refuses percent_complete.
+db -e "UPDATE dotp_tasks SET task_dynamic = 31 WHERE task_id = $NT"
+call "$ADMIN_W" GET "v1/tasks/$NT"
+check "dependency-tracking task is not dynamic" 200 "j['data']['dynamic'] is False"
+db -e "UPDATE dotp_tasks SET task_dynamic = 1 WHERE task_id = $NT"
+call "$ADMIN_W" GET "v1/tasks/$NT"
+check "umbrella task is dynamic" 200 "j['data']['dynamic'] is True"
+call "$ADMIN_W" PATCH "v1/tasks/$NT" '{"percent_complete": 50}'
+check "dynamic task refuses progress patch: 422" 422 "j['error']['code'] == 'dynamic_task'"
+call "$ADMIN_W" POST "v1/tasks/$NT/logs" '{"hours": 1, "percent_complete": 50}'
+check "dynamic task refuses progress on log: 422" 422 "j['error']['code'] == 'dynamic_task'"
+db -e "UPDATE dotp_tasks SET task_dynamic = 0 WHERE task_id = $NT"
+n=$(db -e "SELECT COUNT(*) FROM dotp_audit_log WHERE audit_event = 'api.write' AND audit_details LIKE '%token \"test write\"%'")
+[ "$n" -ge 3 ] && echo "PASS  API changes in the audit log ($n)" || { echo "FAIL  API changes in the audit log: $n"; fail=1; }
+n=$(db -e "SELECT COUNT(*) FROM dotp_audit_log WHERE audit_event = 'api.write' AND audit_details LIKE 'POST /v1/projects/$P/tasks -> $NT %'")
+[ "$n" = 1 ] && echo "PASS  audit entry names the new task" || { echo "FAIL  audit entry for the new task: $n"; fail=1; }
+db -e "DELETE FROM dotp_user_tasks WHERE task_id IN (SELECT task_id FROM dotp_tasks WHERE task_name LIKE 'API %'); DELETE FROM dotp_tasks WHERE task_name LIKE 'API %'"
 
 # A private task of the admin's: the worker neither sees nor reaches it.
 db -e "INSERT INTO dotp_tasks (task_name, task_project, task_owner, task_start_date, task_end_date, task_access, task_parent) VALUES ('Private admin task', $P, 1, NOW(), NOW() + INTERVAL 1 DAY, 3, 0); UPDATE dotp_tasks SET task_parent = task_id WHERE task_name = 'Private admin task'"
@@ -138,12 +200,51 @@ curl -s -b "$WJ" -o /dev/null "$U?m=admin&a=viewuser&user_id=1" --data "dosql=do
 n=$(db -e "SELECT COUNT(*) FROM dotp_api_tokens WHERE token_name = 'sneaky'")
 [ "$n" = 0 ] && echo "PASS  worker cannot create a token for the admin" || { echo "FAIL  worker created a token for the admin"; fail=1; }
 
-# The guest role reads only: a write token does not change that.
+# The guest role reads only: a write token does not change that, even when assigned.
 GUEST=$(new_token guest guest write)
+GID=$(db -e "SELECT user_id FROM dotp_users WHERE user_username = 'guest'")
+db -e "INSERT IGNORE INTO dotp_user_tasks (user_id, task_id, perc_assignment) VALUES ($GID, $T, 100)"
 call "$GUEST" PATCH "v1/tasks/$T" '{"percent_complete": 5}'
-check "guest: no edit permission, 403 or 404" "$( [ "$STATUS" = 404 ] && echo 404 || echo 403)"
+check "guest: assigned cannot edit, 403" 403
+call "$GUEST" POST "v1/tasks/$T/logs" '{"hours": 1}'
+check "guest: assigned cannot log work, 403" 403
+db -e "DELETE FROM dotp_user_tasks WHERE user_id = $GID AND task_id = $T"
 n=$(db -e "SELECT ROUND(task_percent_complete) FROM dotp_tasks WHERE task_id = $T")
 [ "$n" = 100 ] && echo "PASS  guest did not change the task" || { echo "FAIL  guest changed the task ($n)"; fail=1; }
+call "$GUEST" POST "v1/projects/$P/tasks" '{"name": "Guest task"}'
+check "guest: cannot add tasks, 403 or 404" "$( [ "$STATUS" = 404 ] && echo 404 || echo 403)"
+n=$(db -e "SELECT COUNT(*) FROM dotp_tasks WHERE task_name = 'Guest task'")
+[ "$n" = 0 ] && echo "PASS  guest added no task" || { echo "FAIL  guest added a task"; fail=1; }
+
+# Disabled module is closed via the API.
+db -e "UPDATE dotp_modules SET mod_active = 0 WHERE mod_directory = 'tasks'"
+call "$ADMIN_W" GET "v1/tasks"
+check "disabled tasks module: 403" 403
+db -e "UPDATE dotp_modules SET mod_active = 1 WHERE mod_directory = 'tasks'"
+
+# Self-unassignment on a Participant task returns 200 and still writes the audit entry.
+db -e "INSERT INTO dotp_tasks (task_name, task_project, task_owner, task_start_date, task_end_date, task_access, task_parent) VALUES ('Participant API task', $P, 1, NOW(), NOW() + INTERVAL 2 DAY, 2, 0); UPDATE dotp_tasks SET task_parent = task_id WHERE task_name = 'Participant API task'"
+PART=$(db -e "SELECT task_id FROM dotp_tasks WHERE task_name = 'Participant API task'")
+db -e "INSERT INTO dotp_user_tasks (user_id, task_id, perc_assignment) VALUES (2, $PART, 100)"
+call "$WORKER" PATCH "v1/tasks/$PART" '{"assignees": [1]}'
+check "worker self-unassignment on participant task returns 200" 200 "j['data']['id'] == $PART and [a['user_id'] for a in j['data']['assignees']] == [1]"
+n=$(db -e "SELECT COUNT(*) FROM dotp_audit_log WHERE audit_event = 'api.write' AND audit_details LIKE 'PATCH /v1/tasks/$PART %'")
+[ "$n" = 1 ] && echo "PASS  self-unassignment recorded in audit log" || { echo "FAIL  self-unassignment audit count: $n"; fail=1; }
+call "$WORKER" GET "v1/tasks/$PART"
+check "worker can no longer view unassigned participant task" 404
+
+# restrict_task_time_editing blocks date edits by non-owner assignees.
+db -e "INSERT INTO dotp_user_tasks (user_id, task_id, perc_assignment) VALUES (2, $PART, 100)"
+RTTE_WAS=$(db -e "SELECT config_value FROM dotp_config WHERE config_name = 'restrict_task_time_editing'")
+db -e "UPDATE dotp_config SET config_value = 'true' WHERE config_name = 'restrict_task_time_editing'"
+call "$WORKER" PATCH "v1/tasks/$PART" '{"end_date": "2030-03-01"}'
+check "restrict_task_time_editing blocks worker date edit: 403" 403
+call "$WORKER" PATCH "v1/tasks/$PART" '{"percent_complete": 50}'
+check "restrict_task_time_editing allows worker progress edit: 200" 200 "j['data']['percent_complete'] == 50"
+call "$ADMIN_W" PATCH "v1/tasks/$PART" '{"end_date": "2030-03-01"}'
+check "restrict_task_time_editing allows admin date edit: 200" 200 "j['data']['end_date'] == '2030-03-01T17:00:00'"
+db -e "UPDATE dotp_config SET config_value = '$RTTE_WAS' WHERE config_name = 'restrict_task_time_editing'"
+db -e "DELETE FROM dotp_user_tasks WHERE task_id = $PART; DELETE FROM dotp_tasks WHERE task_id = $PART"
 
 # Expiry and revocation.
 db -e "UPDATE dotp_api_tokens SET token_expires = NOW() - INTERVAL 1 MINUTE WHERE token_hash = SHA2('$GUEST', 256)"
@@ -161,6 +262,47 @@ for i in $(seq 1 20); do call "dpp_$(printf '%040d' "$i")" GET v1/me; done
 call "$ADMIN_W" GET v1/me
 check "too many failed attempts: 429" 429
 clear_limits
+
+# The MCP server (mcp/dotpulse-mcp.mjs) against this API, when Node is installed.
+# mcp <token> <JSON-RPC lines...>: prints the replies, one per line, by id.
+mcp() {
+	local tok=$1; shift
+	printf '%s\n' '{"jsonrpc":"2.0","id":0,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"api.sh","version":"1"}}}' \
+		'{"jsonrpc":"2.0","method":"notifications/initialized"}' "$@" \
+		| DOTPULSE_URL=$B DOTPULSE_ALLOW_HTTP=1 DOTPULSE_TOKEN=$tok timeout 60 node "$REPO_DIR/mcp/dotpulse-mcp.mjs" \
+		| python3 -c "import json,sys; [print(json.dumps(m)) for m in sorted((json.loads(l) for l in sys.stdin), key=lambda m: m.get('id') or 0)]"
+}
+if command -v node >/dev/null; then
+	R=$(mcp "$ADMIN_W" '{"jsonrpc":"2.0","id":1,"method":"tools/list"}' \
+		'{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"create_task","arguments":{"project_id":'"$P"',"name":"API MCP task","end_date":"2030-02-01"}}}' \
+		'{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"project_status","arguments":{"project_id":'"$P"'}}}' \
+		'{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"update_task","arguments":{"task_id":999999,"priority":1}}}')
+	echo "$R" | python3 -c "
+import json,sys
+m={r['id']: r for r in map(json.loads, sys.stdin)}
+ok=lambda c, n: print(('PASS  ' if c else 'FAIL  ') + 'MCP: ' + n) or c
+t=lambda i: m[i]['result']['content'][0]['text']
+r=[ok(m[0]['result']['serverInfo']['name'] == 'dotpulse', 'initialize'),
+   ok('create_task' in [x['name'] for x in m[1]['result']['tools']], 'write token lists the write tools'),
+   ok(not m[2]['result'].get('isError') and json.loads(t(2))['name'] == 'API MCP task', 'create_task'),
+   ok(not m[3]['result'].get('isError') and json.loads(t(3))['tasks']['total'] >= 3, 'project_status'),
+   ok(m[4]['result'].get('isError') is True, 'a failed call is a tool error')]
+sys.exit(0 if all(r) else 1)" || fail=1
+	R=$(mcp "$ADMIN_R" '{"jsonrpc":"2.0","id":1,"method":"tools/list"}' \
+		'{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"log_time","arguments":{"task_id":'"$T"',"hours":1}}}' \
+		'{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"my_tasks","arguments":{}}}')
+	echo "$R" | python3 -c "
+import json,sys
+m={r['id']: r for r in map(json.loads, sys.stdin)}
+ok=lambda c, n: print(('PASS  ' if c else 'FAIL  ') + 'MCP: ' + n) or c
+r=[ok('log_time' not in [x['name'] for x in m[1]['result']['tools']], 'read token lists no write tools'),
+   ok(m[2].get('error', {}).get('code') == -32602, 'read token cannot call log_time'),
+   ok(not m[3]['result'].get('isError'), 'my_tasks')]
+sys.exit(0 if all(r) else 1)" || fail=1
+	db -e "DELETE FROM dotp_user_tasks WHERE task_id IN (SELECT task_id FROM dotp_tasks WHERE task_name = 'API MCP task'); DELETE FROM dotp_tasks WHERE task_name = 'API MCP task'"
+else
+	echo "SKIP  MCP server: no node"
+fi
 
 db -e "UPDATE dotp_config SET config_value = '$API_WAS' WHERE config_name = 'api_enabled'; DELETE FROM dotp_api_tokens; DELETE FROM dotp_tasks WHERE task_id = $PT"
 if log_since | grep -q 'dotPulse API:'; then echo "FAIL  API errors logged:"; log_since | grep 'dotPulse API:' | sed 's/^/      /' | head; fail=1; fi

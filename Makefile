@@ -80,9 +80,10 @@ deps-audit:
 	  $(DOCKER_RUN) -w /app/$$d -e HOME=/tmp node:22 node /app/tools/checks/npm-audit.js || exit 1; \
 	done
 
-# Jest tests for js/ (tools/jest/tests/*.test.js), in the node image so no local Node is needed.
+# Jest tests for js/ (tools/jest/tests/*.test.js) and the MCP server's tests (tools/mcp/, Node's
+# own test runner), in the node image so no local Node is needed.
 js-test:
-	$(DOCKER_RUN) -w /app/tools/jest -e HOME=/tmp node:22 sh -c 'npm ci --no-audit --no-fund --silent && npx jest'
+	$(DOCKER_RUN) -w /app/tools/jest -e HOME=/tmp node:22 sh -c 'npm ci --no-audit --no-fund --silent && npx jest && node --test /app/tools/mcp/*.test.mjs'
 
 audit-smoke:
 	docker/up.sh

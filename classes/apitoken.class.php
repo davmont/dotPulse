@@ -52,7 +52,7 @@ class CApiToken
 		}
 		$q = new DBQuery;
 		$q->addTable('api_tokens');
-		$q->addQuery('token_id, token_user, token_scope, token_expires');
+		$q->addQuery('token_id, token_user, token_name, token_scope, token_expires');
 		$q->addWhere('token_hash = ' . $q->quote(hash('sha256', $token)));
 		$row = $q->loadHash();
 		if (!$row || ($row['token_expires'] && strtotime($row['token_expires']) < time())) {

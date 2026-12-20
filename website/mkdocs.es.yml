@@ -100,6 +100,7 @@ nav:
       - Calendario: user-guide/calendar.md
       - Ficheros, foros y enlaces: user-guide/files-forums-links.md
       - Búsqueda: user-guide/search.md
+      - Asistentes de IA: user-guide/ai-assistants.md
   - Administración:
       - administration/index.md
       - Configuración: administration/settings.md

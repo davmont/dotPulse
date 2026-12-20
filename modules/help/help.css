@@ -34,5 +34,7 @@
 .dp-help-note-title { font-weight: bold; }
 .dp-help-tip { border-left-color: var(--dp-teal, #0A8080); background: var(--dp-teal-wash, #E3F2F2); }
 .dp-help-warning { border-left-color: var(--dp-coral-text, #C93D27); background: var(--dp-coral-wash, #FDECE8); }
+.dp-help-tab { margin: 10px 0; padding: 6px 12px; border-left: 3px solid var(--dp-line, #D5DAE3); }
+.dp-help-tab-title { font-weight: bold; margin: 2px 0 6px; }
 .dp-help-foot { margin-top: 32px; padding-top: 8px; border-top: 1px solid var(--dp-line, #D5DAE3);
 	font-size: 12px; color: var(--dp-slate, #5A6474); }

@@ -1,0 +1,9 @@
+# The MCP server runs on the computer of the person using an AI assistant, not on the
+# web server. Refuse every request.
+<IfModule mod_authz_core.c>
+	Require all denied
+</IfModule>
+<IfModule !mod_authz_core.c>
+	Order allow,deny
+	Deny from all
+</IfModule>

@@ -138,9 +138,23 @@ class CHelp
 			$text
 		);
 
+		// === "Tab": MkDocs Material content tabs, shown one under another in Help.
+		$text = preg_replace_callback(
+			'/^( *)=== +"([^"\n]+)"\n((?:\1(?: {4}|\t).*\n|[ \t]*\n)+)/m',
+			function ($m) use ($parsedown, &$blocks) {
+				$indent = $m[1];
+				$body = preg_replace('/^' . preg_quote($indent, '/') . '(?: {4}|\t)/m', '', $m[3]);
+				$key = 'DPHELPBLOCK' . count($blocks) . 'X';
+				$blocks[$key] = '<div class="dp-help-tab"><p class="dp-help-tab-title">'
+					. htmlspecialchars($m[2]) . '</p>' . self::keys($parsedown->text($body)) . '</div>';
+				return $indent . $key . "\n\n";
+			},
+			$text
+		);
+
 		$html = self::keys($parsedown->text($text));
 		foreach ($blocks as $key => $block) {
-			$html = str_replace('<p>' . $key . '</p>', $block, $html);
+			$html = str_replace(array('<p>' . $key . '</p>', $key), $block, $html);
 		}
 		$html = str_replace('DPHELPSTAR', '*', $html);
 

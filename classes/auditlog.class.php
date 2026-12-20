@@ -35,6 +35,7 @@ class CAuditLog
 			'api.token_created' => 'API token created',
 			'api.token_revoked' => 'API token revoked',
 			'api.blocked' => 'API refused: too many failed authentications',
+			'api.write' => 'Change made through the API',
 			'user.created' => 'User created',
 			'user.updated' => 'User changed',
 			'user.deleted' => 'User deleted',

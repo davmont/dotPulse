@@ -102,6 +102,10 @@ notice or SQL error.
 - **REST API** (off by default): personal access tokens with read or read-and-write
   access, acting with the user's permissions; projects, tasks, work logs and task
   progress. See the [REST API](https://www.dotpulse.org/developer/api/) reference.
+- **AI assistants** (MCP): [`mcp/dotpulse-mcp.mjs`](mcp/) connects Claude Desktop, Claude
+  Code and other MCP clients through the REST API, with the user's permissions: their
+  tasks, project status reports, logging time, creating and updating tasks. See
+  [AI assistants](https://www.dotpulse.org/user-guide/ai-assistants/).
 
 ### Interface and languages
 - The dotPulse theme by default (also on the login page), and a redesigned System Admin: a start page with the state of the installation, and the settings by section with their help in view. A dark variant, **dotPulse dark** (`dotpulse-dark` in the preferences), with text and icons checked for WCAG AA contrast. The classic themes (default, amp, dp-grey-theme, material, wps-redmond) are still available.
@@ -142,8 +146,8 @@ development environment, writing modules and the security rules.
 - A Docker sandbox (PHP 8.3 and MariaDB) and the full audit suite are described in
   [docker/README.md](docker/README.md) (`make audit-full`).
 
-Node.js is only needed for the development tools in [tools/](tools/); a server does not
-need it.
+Node.js is only needed for the development tools in [tools/](tools/) and, on the computer of
+whoever uses it, for the MCP server in [mcp/](mcp/); a server does not need it.
 
 What a server needs is the root PHP entry points (`index.php`, `api.php`, `fileviewer.php`,
 `csp-report.php`, `queuescanner.php` for cron, `base.php`) and the application directories

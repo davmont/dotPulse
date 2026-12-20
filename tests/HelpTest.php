@@ -24,6 +24,9 @@ class HelpTest extends TestCase {
             $html = CHelp::render($name);
             $this->assert(is_string($html) && strpos($html, '<h1') !== false, $name);
             $this->assert(strpos($html, 'DPHELP') === false, "placeholder left in $name");
+            $stripped = preg_replace('#<code[^>]*>.*?</code>#s', '', $html);
+            $this->assert(strpos($stripped, '=== "') === false, "raw content tab in $name");
+            $this->assert(strpos($stripped, '```') === false, "raw code fence in $name");
         }
     }
 
@@ -48,6 +51,9 @@ class HelpTest extends TestCase {
         $this->assert(strpos($html, '{ .shot }') === false);
         $html = CHelp::render('user-guide/search');
         $this->assert(strpos($html, '<kbd>Enter</kbd>') !== false);
+        $html = CHelp::render('user-guide/ai-assistants');
+        $this->assert(strpos($html, '<div class="dp-help-tab"><p class="dp-help-tab-title">Claude Desktop</p>') !== false);
+        $this->assert(strpos($html, '<code class="language-json">') !== false);
     }
 
     function testLinksStayInHelp() {
@@ -86,7 +92,10 @@ class HelpTest extends TestCase {
             $html = CHelp::render($name);
             $this->assert(is_string($html) && strpos($html, '<h1') !== false, $name);
             // (A page may show the syntax itself in code: environment.md does.)
-            $this->assert(!preg_match('/\{\s*#/', preg_replace('#<code>.*?</code>#s', '', $html)), "heading id left as text in $name");
+            $stripped = preg_replace('#<code[^>]*>.*?</code>#s', '', $html);
+            $this->assert(!preg_match('/\{\s*#/', $stripped), "heading id left as text in $name");
+            $this->assert(strpos($stripped, '=== "') === false, "raw content tab in $name");
+            $this->assert(strpos($stripped, '```') === false, "raw code fence in $name");
         }
         // The Spanish pages keep the English anchors, and their own screenshots.
         $html = CHelp::render('administration/settings');
