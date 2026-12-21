@@ -8,6 +8,7 @@ Claude Code. Una vez conectado, puede pedirle al asistente cosas como:
 - "Registra 2 horas en la revisión del diseño: terminé las maquetas, va al 80 %."
 - "Escribe un informe de estado del proyecto de relanzamiento de la web."
 - "Añade la tarea 'Escribir las notas de la versión' al proyecto de la web, para el viernes, para Ana."
+- "Planifica el proyecto de la app móvil: hitos, tareas y dependencias, para los próximos dos meses."
 
 El asistente trabaja **como usted**: ve lo que usted puede ver y solo cambia lo que usted
 puede cambiar. Cada cambio que hace queda anotado en el
@@ -29,7 +30,8 @@ de su token.
    asistente, por ejemplo "Claude Desktop".
     - **Solo lectura** permite al asistente responder preguntas, pero no cambiar nada.
       Empiece por aquí.
-    - **Lectura y escritura** le permite además registrar tiempo y crear y modificar tareas.
+    - **Lectura y escritura** le permite además registrar tiempo, crear y modificar tareas,
+      crear proyectos y borrar tareas creadas por error.
 2. Copie el token. dotPulse solo lo muestra una vez.
 3. Añada dotPulse al asistente:
 
@@ -87,9 +89,32 @@ aunque el token lo permita.
 | `list_users` | Las personas a las que puede asignar tareas |
 | `log_time` | Registra horas en una tarea y, opcionalmente, su nuevo avance (lectura y escritura) |
 | `update_task` | Cambia el avance, la prioridad, el nombre, la descripción, las fechas o los asignados de una tarea (lectura y escritura) |
-| `create_task` | Añade una tarea a un proyecto (lectura y escritura) |
+| `create_task` | Añade una tarea a un proyecto, opcionalmente con las tareas de las que depende (lectura y escritura) |
+| `create_project` | Crea un proyecto (lectura y escritura) |
+| `create_plan` | Añade muchas tareas de una vez: hitos, tareas, subtareas y sus dependencias (lectura y escritura) |
+| `delete_task` | Borra una tarea creada por error; no una con subtareas o con trabajo registrado (lectura y escritura) |
+| `claim_task`, `release_task` | Marcan una tarea como en manos de una sesión del asistente, y la liberan (lectura y escritura) |
 
-El asistente no puede borrar nada, ni cambiar proyectos, usuarios o permisos.
+`update_task` cambia también las dependencias de una tarea. Cuando las fechas chocan
+con las dependencias (una tarea empieza antes de que termine otra de la que depende),
+se le avisa al asistente; las fechas nunca se mueven solas.
+
+El asistente solo puede borrar tareas sin subtareas ni trabajo registrado, y no puede
+cambiar proyectos existentes, usuarios ni permisos.
+
+## Varios asistentes a la vez { #several-assistants-at-once }
+
+Cuando varias sesiones del asistente trabajan a la vez en el mismo proyecto (por
+ejemplo, sesiones de Claude Code en distintos worktrees), cada una **reserva** una
+tarea antes de trabajar en ella, con un nombre para su sesión, y la libera al
+terminar. Una tarea reservada por otra sesión se rechaza, así que dos sesiones nunca
+eligen la misma tarea. La tarea muestra quién la reservó y desde cuándo. Si una sesión
+se detuvo sin liberar su tarea, se puede liberar a la fuerza, si se lo pide al
+asistente.
+
+Un plan para trabajar en paralelo: pida a una sesión que planifique el proyecto con
+`create_plan` y empiece cada sesión con "elige la siguiente tarea sin reservar cuyas
+dependencias estén terminadas, resérvala y registra en ella tu avance".
 
 ## Buenas prácticas { #good-practice }
 

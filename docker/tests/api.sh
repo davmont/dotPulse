@@ -88,7 +88,7 @@ call "$ADMIN_W" GET "v1/tasks?limit=500"
 check "limit above 200: 400" 400
 call "$ADMIN_W" GET "v1/nothing"
 check "unknown endpoint: 404" 404
-call "$ADMIN_W" DELETE "v1/tasks/$T"
+call "$ADMIN_W" PUT "v1/tasks/$T"
 check "wrong method: 405" 405
 STATUS=$(curl -s -o "$OUT/api-body" -w '%{http_code}' -H "Authorization: Bearer $ADMIN_W" "$API?route=/v1/me"); BODY=$(cat "$OUT/api-body")
 check "route parameter instead of PATH_INFO" 200 "j['data']['id'] == 1"
@@ -174,6 +174,91 @@ n=$(db -e "SELECT COUNT(*) FROM dotp_audit_log WHERE audit_event = 'api.write' A
 [ "$n" -ge 3 ] && echo "PASS  API changes in the audit log ($n)" || { echo "FAIL  API changes in the audit log: $n"; fail=1; }
 n=$(db -e "SELECT COUNT(*) FROM dotp_audit_log WHERE audit_event = 'api.write' AND audit_details LIKE 'POST /v1/projects/$P/tasks -> $NT %'")
 [ "$n" = 1 ] && echo "PASS  audit entry names the new task" || { echo "FAIL  audit entry for the new task: $n"; fail=1; }
+
+# Dependencies: set on create and edit, shown on every task, no cycles, date clashes warned.
+call "$ADMIN_W" POST "v1/projects/$P/tasks" '{"name": "API dep A", "start_date": "2030-02-01", "end_date": "2030-02-05"}'
+DA=$(python3 -c "import json,sys; print(json.loads(sys.argv[1])['data']['id'])" "$BODY" 2>/dev/null || echo 0)
+call "$ADMIN_W" POST "v1/projects/$P/tasks" '{"name": "API dep B", "start_date": "2030-02-03", "end_date": "2030-02-06", "depends_on": ['"$DA"']}'
+check "create with depends_on, start clash warned" 201 "j['data']['depends_on'] == [$DA] and len(j['warnings']) == 1 and 'task $DA' in j['warnings'][0]"
+DB_=$(python3 -c "import json,sys; print(json.loads(sys.argv[1])['data']['id'])" "$BODY" 2>/dev/null || echo 0)
+call "$ADMIN_W" GET "v1/projects/$P/tasks?limit=200"
+check "task lists show depends_on" 200 "[t['depends_on'] for t in j['data'] if t['id'] == $DB_] == [[$DA]] and all('claimed_by' in t for t in j['data'])"
+call "$ADMIN_W" PATCH "v1/tasks/$DA" '{"depends_on": ['"$DB_"']}'
+check "dependency cycle: 400" 400 "'cycle' in j['error']['message']"
+call "$ADMIN_W" PATCH "v1/tasks/$DB_" '{"depends_on": ['"$DB_"']}'
+check "depends on itself: 400" 400
+call "$ADMIN_W" PATCH "v1/tasks/$DB_" '{"depends_on": [999999]}'
+check "depends on an unknown task: 400" 400
+call "$ADMIN_W" PATCH "v1/tasks/$DB_" '{"depends_on": "x"}'
+check "depends_on not a list: 400" 400
+call "$ADMIN_W" PATCH "v1/tasks/$DB_" '{"depends_on": []}'
+check "depends_on [] removes them" 200 "j['data']['depends_on'] == [] and 'warnings' not in j"
+call "$ADMIN_W" PATCH "v1/tasks/$DB_" '{"depends_on": ['"$DA"'], "start_date": "2030-02-10", "end_date": "2030-02-12"}'
+check "dependency without clash: no warning" 200 "j['data']['depends_on'] == [$DA] and 'warnings' not in j"
+call "$ADMIN_W" PATCH "v1/tasks/$DA" '{"end_date": "2030-02-11"}'
+check "a prerequisite ending late warns about its dependents" 200 "len(j['warnings']) == 1 and 'task $DB_' in j['warnings'][0].lower()"
+
+# Claims: one agent per task; the same agent renews; release by the agent or with force.
+call "$ADMIN_W" POST "v1/tasks/$DB_/claim" '{"agent": "wt-1"}'
+check "claim a task" 201 "j['data']['claimed_by']['agent'] == 'wt-1' and j['data']['claimed_by']['user_id'] == 1"
+call "$ADMIN_W" POST "v1/tasks/$DB_/claim" '{"agent": "wt-2"}'
+check "claimed by another agent: 409" 409 "'wt-1' in j['error']['message']"
+call "$ADMIN_W" POST "v1/tasks/$DB_/claim" '{"agent": "wt-1"}'
+check "the same agent renews its claim" 201 "j['data']['claimed_by']['agent'] == 'wt-1'"
+call "$ADMIN_W" POST "v1/tasks/$DB_/claim" '{}'
+check "claim without agent: 400" 400
+call "$ADMIN_W" DELETE "v1/tasks/$DB_/claim?agent=wt-2"
+check "release by another agent: 409" 409
+call "$ADMIN_W" DELETE "v1/tasks/$DB_/claim?agent=wt-2&force=1"
+check "forced release" 200 "j['data']['claimed_by'] is None"
+call "$ADMIN_R" POST "v1/tasks/$DB_/claim" '{"agent": "wt-1"}'
+check "claim: read token: 403" 403
+call "$ADMIN_W" POST "v1/tasks/$DB_/claim" '{"agent": "wt-3"}'
+
+# Delete: planning mistakes only; dependents lose the dependency, the claim goes too.
+call "$ADMIN_W" DELETE "v1/tasks/$NT"
+check "delete a task with subtasks: 409" 409 "j['error']['code'] == 'has_subtasks'"
+call "$ADMIN_W" DELETE "v1/tasks/$T"
+check "delete a task with work logged: 409" 409 "j['error']['code'] == 'has_work'"
+call "$ADMIN_R" DELETE "v1/tasks/$DA"
+check "delete: read token: 403" 403
+call "$ADMIN_W" DELETE "v1/tasks/$DA"
+check "delete a task" 200 "j['data']['deleted'] is True and j['data']['dependents_updated'] == [$DB_]"
+call "$ADMIN_W" GET "v1/tasks/$DA"
+check "deleted task is gone" 404
+call "$ADMIN_W" GET "v1/tasks/$DB_"
+check "its dependent lost the dependency" 200 "j['data']['depends_on'] == [] and j['data']['claimed_by']['agent'] == 'wt-3'"
+call "$ADMIN_W" DELETE "v1/tasks/$DB_"
+check "delete a claimed task" 200
+n=$(db -e "SELECT COUNT(*) FROM dotp_task_claims WHERE task_id = $DB_")
+[ "$n" = 0 ] && echo "PASS  deleting a task removes its claim" || { echo "FAIL  claim left after delete"; fail=1; }
+n=$(db -e "SELECT COUNT(*) FROM dotp_audit_log WHERE audit_event = 'api.write' AND audit_object = 'tasks' AND audit_object_id = $DA AND audit_details LIKE 'DELETE /v1/tasks/$DA %'")
+[ "$n" = 1 ] && echo "PASS  delete in the audit log" || { echo "FAIL  delete audit entries: $n"; fail=1; }
+
+# Projects.
+C=$(db -e "SELECT MIN(company_id) FROM dotp_companies")
+call "$ADMIN_W" POST "v1/projects" '{"name": "API project <b>one</b>", "company_id": '"$C"', "start_date": "2030-01-01", "end_date": "2030-03-31", "status": 2, "description": "Planned by an agent"}'
+check "create a project" 201 "j['data']['name'] == 'API project <b>one</b>' and j['data']['short_name'] == 'API projec' and j['data']['company']['id'] == $C and j['data']['status_name'] == 'In Planning' and j['data']['owner_id'] == 1 and j['data']['end_date'] == '2030-03-31T23:59:59'"
+NP=$(python3 -c "import json,sys; print(json.loads(sys.argv[1])['data']['id'])" "$BODY" 2>/dev/null || echo 0)
+call "$ADMIN_W" POST "v1/projects/$NP/tasks" '{"name": "API task in the new project"}'
+check "tasks can be added to the new project" 201
+call "$ADMIN_W" POST "v1/projects" '{"name": "API project two"}'
+check "create a project: a user of no company must give company_id: 400" 400 "'company_id' in j['error']['message']"
+call "$ADMIN_W" POST "v1/projects" '{"name": "API project two", "company_id": 999999}'
+check "create a project: unknown company: 400" 400
+call "$ADMIN_W" POST "v1/projects" '{"name": "API project two", "company_id": '"$C"', "status": 42}'
+check "create a project: unknown status: 400" 400
+call "$ADMIN_W" POST "v1/projects" '{"name": "API project two", "company_id": '"$C"', "owner_id": 999999}'
+check "create a project: unknown owner: 400" 400
+call "$ADMIN_W" POST "v1/projects" '{"company_id": '"$C"'}'
+check "create a project: name required: 400" 400
+call "$ADMIN_R" POST "v1/projects" '{"name": "API project two", "company_id": '"$C"'}'
+check "create a project: read token: 403" 403
+n=$(db -e "SELECT COUNT(*) FROM dotp_projects WHERE project_name LIKE 'API project%'")
+[ "$n" = 1 ] && echo "PASS  refused projects saved nothing" || { echo "FAIL  projects saved: $n"; fail=1; }
+n=$(db -e "SELECT COUNT(*) FROM dotp_audit_log WHERE audit_event = 'api.write' AND audit_object = 'projects' AND audit_object_id = $NP")
+[ "$n" = 1 ] && echo "PASS  new project in the audit log" || { echo "FAIL  project audit entries: $n"; fail=1; }
+db -e "DELETE FROM dotp_user_tasks WHERE task_id IN (SELECT task_id FROM dotp_tasks WHERE task_project = $NP); DELETE FROM dotp_tasks WHERE task_project = $NP; DELETE FROM dotp_projects WHERE project_id = $NP"
 db -e "DELETE FROM dotp_user_tasks WHERE task_id IN (SELECT task_id FROM dotp_tasks WHERE task_name LIKE 'API %'); DELETE FROM dotp_tasks WHERE task_name LIKE 'API %'"
 
 # A private task of the admin's: the worker neither sees nor reaches it.
@@ -215,6 +300,12 @@ call "$GUEST" POST "v1/projects/$P/tasks" '{"name": "Guest task"}'
 check "guest: cannot add tasks, 403 or 404" "$( [ "$STATUS" = 404 ] && echo 404 || echo 403)"
 n=$(db -e "SELECT COUNT(*) FROM dotp_tasks WHERE task_name = 'Guest task'")
 [ "$n" = 0 ] && echo "PASS  guest added no task" || { echo "FAIL  guest added a task"; fail=1; }
+call "$GUEST" POST "v1/projects" '{"name": "Guest project", "company_id": 1}'
+check "guest: cannot add projects, 403" 403
+call "$GUEST" POST "v1/tasks/$T/claim" '{"agent": "guest"}'
+check "guest: cannot claim, 403" 403
+call "$GUEST" DELETE "v1/tasks/$T"
+check "guest: cannot delete, 403" 403
 
 # Disabled module is closed via the API.
 db -e "UPDATE dotp_modules SET mod_active = 0 WHERE mod_directory = 'tasks'"

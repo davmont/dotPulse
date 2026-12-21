@@ -229,3 +229,14 @@ ALTER TABLE `%dbprefix%departments` ADD INDEX idx_dept_company (dept_company);
 ALTER TABLE `%dbprefix%users` ADD INDEX idx_user_contact (user_contact);
 # The permission table is rebuilt in a transaction
 ALTER TABLE `%dbprefix%dotpermissions` ENGINE=InnoDB;
+
+# 20261221
+# Agents working in parallel (REST API): which agent is working on a task, one per task
+CREATE TABLE IF NOT EXISTS `%dbprefix%task_claims` (
+  task_id int(11) NOT NULL,
+  claim_agent varchar(100) NOT NULL default '',
+  claim_user int(11) NOT NULL,
+  claim_token varchar(100) NOT NULL default '',
+  claim_date datetime NOT NULL,
+  PRIMARY KEY (task_id)
+);
