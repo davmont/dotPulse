@@ -8,6 +8,7 @@ and Claude Code. Once connected, you can ask the assistant things like:
 - "Log 2 hours on the design review: finished the mock-ups, it's at 80 %."
 - "Write a status report for the website relaunch project."
 - "Add a task 'Write the release notes' to the website project, due on Friday, for Ana."
+- "Plan the mobile app project: milestones, tasks and dependencies, over the next two months."
 
 The assistant works **as you**: it sees what you can see and changes only what you can
 change. Every change it makes is recorded in the [audit log](../administration/audit-and-maintenance.md#audit-log)
@@ -27,7 +28,8 @@ with the name of its token.
    [API tokens](preferences.md#api-tokens)). Create a token named after the assistant,
    for example "Claude Desktop".
     - **Read only** lets the assistant answer questions but change nothing. Start with this.
-    - **Read and write** also lets it log time and create and update tasks.
+    - **Read and write** also lets it log time, create and update tasks, create projects
+      and delete tasks created by mistake.
 2. Copy the token. dotPulse shows it only once.
 3. Add dotPulse to the assistant:
 
@@ -85,10 +87,31 @@ the token could.
 | `list_users` | The people you can assign tasks to |
 | `log_time` | Logs hours on a task, and optionally its new progress (read and write) |
 | `update_task` | Changes a task's progress, priority, name, description, dates or assignees (read and write) |
-| `create_task` | Adds a task to a project (read and write) |
+| `create_task` | Adds a task to a project, optionally with the tasks it depends on (read and write) |
+| `create_project` | Creates a project (read and write) |
+| `create_plan` | Adds many tasks at once: milestones, tasks, subtasks and their dependencies (read and write) |
+| `delete_task` | Deletes a task created by mistake; not one with subtasks or work logged (read and write) |
+| `claim_task`, `release_task` | Mark a task as being worked on by one assistant session, and release it (read and write) |
 
-The assistant cannot delete anything, and it cannot change projects, users or
-permissions.
+`update_task` also changes a task's dependencies. When dates clash with dependencies (a
+task starts before one it depends on ends), the assistant is told so; dates are never
+moved for it.
+
+The assistant can delete only tasks without subtasks or logged work, and it cannot
+change existing projects, users or permissions.
+
+## Several assistants at once
+
+When several assistant sessions work on the same project at the same time (for
+example, Claude Code sessions in different worktrees), each one **claims** a task before
+working on it, with a name for its session, and releases it when done. A task claimed
+by another session is refused, so two sessions never pick the same task. The task
+shows who claimed it and since when. A session that stopped without releasing its task
+can be released by force, if you ask the assistant to.
+
+A plan for parallel work: ask one session to plan the project with `create_plan`, then
+start each session with "pick the next unclaimed task whose dependencies are finished,
+claim it, and log your progress on it".
 
 ## Good practice
 

@@ -94,12 +94,16 @@ curl -H "Authorization: Bearer $TOKEN" https://pm.example.com/api.php/v1/me
 | --- | --- | --- |
 | `GET /v1/me` | | The token's user |
 | `GET /v1/projects` | | Projects, a list |
+| `POST /v1/projects` | write token | The new project (201) |
 | `GET /v1/projects/{id}` | | One project |
 | `GET /v1/projects/{id}/tasks` | | The project's tasks, a list |
 | `POST /v1/projects/{id}/tasks` | write token | The new task (201) |
 | `GET /v1/tasks` | | Tasks, a list |
 | `GET /v1/tasks/{id}` | | One task |
 | `PATCH /v1/tasks/{id}` | write token | The task |
+| `DELETE /v1/tasks/{id}` | write token | What was deleted |
+| `POST /v1/tasks/{id}/claim` | write token | The task, claimed (201) |
+| `DELETE /v1/tasks/{id}/claim` | write token | The task, released |
 | `GET /v1/tasks/{id}/logs` | | The task's work log, a list |
 | `POST /v1/tasks/{id}/logs` | write token | The new log entry (201) |
 | `GET /v1/users` | | The users the token's user can assign tasks to |
@@ -128,6 +132,23 @@ or short name, at most 100 characters).
 
 `percent_complete` is computed from the project's tasks.
 
+### POST /v1/projects
+
+Creates a project, as the project form does: the token's user is its creator. Fields:
+
+| Field | Required | |
+| --- | --- | --- |
+| `name` | yes | Cut to 255 characters |
+| `short_name` | no | Cut to 10 characters; default: the start of the name |
+| `company_id` | no | A company the user may view. Default: the user's company (required when the user belongs to none) |
+| `description` | no | Text |
+| `start_date`, `end_date` | no | Dates as in logs below. Start defaults to today; a date without a time starts at 00:00 and ends at 23:59:59 |
+| `owner_id` | no | A user id; default: the token's user |
+| `status` | no | A value of the ProjectStatus list (default 0, Not Defined) |
+| `priority` | no | -1, 0 or 1 |
+
+Needs a write token and add permission on projects. Returns 201 and the project.
+
 ### GET /v1/projects/{id}
 
 One project.
@@ -153,10 +174,14 @@ Tasks the user may view, by project and start date. Filters:
   "start_date": "2026-11-03T09:00:00", "end_date": "2026-11-05T18:00:00",
   "duration": 3, "duration_unit": "days", "status": 0, "priority": 0,
   "percent_complete": 40, "hours_worked": 6.5,
-  "assignees": [{"user_id": 2, "name": "Ana Lopez", "percent": 100}]
+  "assignees": [{"user_id": 2, "name": "Ana Lopez", "percent": 100}],
+  "depends_on": [10, 11],
+  "claimed_by": {"agent": "feature-login", "user_id": 1, "since": "2026-11-03T10:15:00"}
 }
 ```
 
+`depends_on` lists the tasks this one depends on. `claimed_by` is `null` unless an
+agent has claimed the task (see `POST /v1/tasks/{id}/claim`).
 `parent_id` is `null` for top-level tasks. `duration_unit` is `days` or `hours`.
 `status` is 0 (active) or -1 (inactive); `priority` is -1 (low), 0 (normal) or 1
 (high).
@@ -177,8 +202,14 @@ Changes the fields sent, at least one of:
 | `description` | Text |
 | `start_date`, `end_date` | Dates as in logs below; a date without a time as when creating a task. Refused (422 `dynamic_task`) for a task whose dates come from its subtasks; when *Restrict Task Time Editing* is enabled, only the task owner, project owner or an administrator may change dates (403 otherwise). Tasks that depend on this one move as in the web form. |
 | `assignees` | A list of user ids (see `GET /v1/users`); replaces the assignees, each at 100 % |
+| `depends_on` | A list of ids of tasks of the same project; replaces the task's dependencies (`[]` removes them). A task cannot depend on itself, or on a task that already depends on it (400). |
 
 Needs a write token and edit permission on the task. Returns the task.
+
+When the task's dates clash with its dependencies (it starts before a task it depends
+on ends, or a task that depends on it starts before it ends), the answer has a
+`warnings` list next to `data`. Dates are not moved for you: change them, or the
+dependencies, if the clash is a mistake.
 
 ```sh
 curl -X PATCH -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
@@ -199,9 +230,10 @@ Adds a task to the project, owned and created by the token's user. Fields:
 | `milestone` | no | `true` for a milestone |
 | `parent_id` | no | A task of the same project the user may view |
 | `assignees` | no | User ids (see `GET /v1/users`), each at 100 %. Default: the token's user, as in the web form. |
+| `depends_on` | no | Ids of tasks of the same project this one depends on |
 
 Needs a write token, view permission on the project and add permission on tasks.
-Returns 201 and the task. Assignment mails, due-date reminders and project webhooks
+Returns 201 and the task, with `warnings` as for `PATCH`. Assignment mails, due-date reminders and project webhooks
 follow the site's configuration, as in the web form.
 
 ```sh
@@ -209,6 +241,32 @@ curl -X POST -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/jso
   -d '{"name": "Write the release notes", "end_date": "2026-12-18"}' \
   https://pm.example.com/api.php/v1/projects/1/tasks
 ```
+
+### DELETE /v1/tasks/{id}
+
+Deletes a task created by mistake. A task with subtasks (409 `has_subtasks`) or with
+work logged on it (409 `has_work`) is refused: delete those in the web pages, which
+delete the subtasks and logs too. Tasks that depended on it lose that dependency.
+
+Needs a write token and delete permission on the task. Returns
+`{"data": {"id", "name", "project_id", "deleted": true, "dependents_updated": [ids]}}`.
+
+### POST /v1/tasks/{id}/claim
+
+For agents working on the same project in parallel: marks the task as being worked on
+by one agent, so the others leave it alone. The body names the agent:
+`{"agent": "feature-login"}` (1 to 100 characters, for example the session's branch
+or worktree). The first claim wins; another agent gets 409 `claimed` until it is
+released. Claiming again with the same name renews the claim. Assignees do not change.
+
+Needs a write token and edit permission on the task. Returns 201 and the task.
+
+### DELETE /v1/tasks/{id}/claim
+
+Ends a claim: `?agent=feature-login` for the agent's own claim (409 for another
+agent's), or `?force=1` for whoever's claim it is, such as a session that stopped
+without releasing its task. Needs a write token and edit permission on the task.
+Returns the task.
 
 ### GET /v1/users
 

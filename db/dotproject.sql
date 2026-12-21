@@ -646,6 +646,17 @@ CREATE TABLE %dbprefix%project_webhooks (
   KEY idx_hook_project (hook_project)
 );
 
+# Agents working in parallel (REST API): which agent is working on a task, one per task
+DROP TABLE IF EXISTS %dbprefix%task_claims;
+CREATE TABLE %dbprefix%task_claims (
+  task_id int(11) NOT NULL,
+  claim_agent varchar(100) NOT NULL default '',
+  claim_user int(11) NOT NULL,
+  claim_token varchar(100) NOT NULL default '',
+  claim_date datetime NOT NULL,
+  PRIMARY KEY (task_id)
+);
+
 #20040910
 #Pinned tasks
 CREATE TABLE %dbprefix%user_task_pin (

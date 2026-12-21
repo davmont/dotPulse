@@ -134,13 +134,14 @@ class CApi
 	{
 		$routes = array(
 			'#^v1/me$#' => array('GET' => 'getMe'),
-			'#^v1/projects$#' => array('GET' => 'listProjects'),
+			'#^v1/projects$#' => array('GET' => 'listProjects', 'POST' => 'createProject'),
 			'#^v1/projects/(\d+)$#' => array('GET' => 'getProject'),
 			'#^v1/projects/(\d+)/tasks$#' => array('GET' => 'listProjectTasks', 'POST' => 'createTask'),
 			'#^v1/tasks$#' => array('GET' => 'listTasks'),
 			'#^v1/users$#' => array('GET' => 'listUsers'),
-			'#^v1/tasks/(\d+)$#' => array('GET' => 'getTask', 'PATCH' => 'updateTask'),
+			'#^v1/tasks/(\d+)$#' => array('GET' => 'getTask', 'PATCH' => 'updateTask', 'DELETE' => 'deleteTask'),
 			'#^v1/tasks/(\d+)/logs$#' => array('GET' => 'listTaskLogs', 'POST' => 'addTaskLog'),
+			'#^v1/tasks/(\d+)/claim$#' => array('POST' => 'claimTask', 'DELETE' => 'releaseTask'),
 		);
 		foreach ($routes as $pattern => $methods) {
 			if (preg_match($pattern, $route, $m)) {
@@ -231,6 +232,78 @@ class CApi
 		return array('data' => $this->project($row));
 	}
 
+	/**
+	 * POST /v1/projects: a new project, as the project form makes it (creator: the token's
+	 * user; owner: them unless owner_id says otherwise; company: theirs unless company_id
+	 * names another company they can see).
+	 */
+	function createProject()
+	{
+		$this->requireModule('projects', true);
+		if (!getPermission('projects', 'add')) {
+			$this->fail(403, 'forbidden', 'You may not add projects.');
+		}
+		$body = $this->body(array('name', 'short_name', 'company_id', 'description', 'start_date', 'end_date',
+			'owner_id', 'status', 'priority'));
+		if (!isset($body['name'])) {
+			$this->fail(400, 'invalid_parameter', 'name is required.');
+		}
+		$project = new CProject;
+		$project->project_id = 0;
+		$project->project_name = $this->nameValue($body['name']);
+		$short = isset($body['short_name']) ? $this->nameValue($body['short_name']) : $project->project_name;
+		$project->project_short_name = mb_substr($short, 0, 10);
+		$company = isset($body['company_id'])
+			? $this->intValue($body['company_id'], 1, PHP_INT_MAX, 'company_id') : (int)$this->AppUI->user_company;
+		if (!$company) {
+			$this->fail(400, 'invalid_parameter', 'company_id is required: your user belongs to no company.');
+		}
+		$q = new DBQuery;
+		$q->addTable('companies');
+		$q->addQuery('company_id');
+		$q->addWhere('company_id = ' . $company);
+		if (!$q->loadResult() || !getPermission('companies', 'view', $company)) {
+			$this->fail(400, 'invalid_parameter', 'company_id must be a company you can see.');
+		}
+		$project->project_company = $company;
+		$project->project_company_internal = 0;
+		$project->project_description = $this->text($body, 'description');
+		$owner = isset($body['owner_id']) ? $this->intValue($body['owner_id'], 1, PHP_INT_MAX, 'owner_id') : $this->user_id;
+		$q = new DBQuery;
+		$q->addTable('users');
+		$q->addQuery('user_id');
+		$q->addWhere('user_id = ' . $owner);
+		if (!$q->loadResult()) {
+			$this->fail(400, 'invalid_parameter', 'owner_id must be a user (see GET /v1/users).');
+		}
+		$project->project_owner = $owner;
+		$project->project_creator = $this->user_id;
+		$start = $this->dateValue($body['start_date'] ?? date('Y-m-d'), 'start_date', 0);
+		$end = isset($body['end_date']) ? $this->dateValue($body['end_date'], 'end_date', 23) : null;
+		if ($end !== null && strlen($body['end_date']) == 10) {
+			$end = substr($end, 0, 10) . ' 23:59:59';
+		}
+		$this->checkDates($start, $end);
+		$project->project_start_date = $start;
+		$project->project_end_date = $end;
+		$statuses = dPgetSysVal('ProjectStatus');
+		$status = isset($body['status']) ? $this->intValue($body['status'], 0, 99, 'status') : 0;
+		if (!isset($statuses[$status])) {
+			$this->fail(400, 'invalid_parameter', 'status must be one of: ' . implode(', ', array_map(
+				function ($k, $v) { return $k . ' (' . $v . ')'; }, array_keys($statuses), $statuses)) . '.');
+		}
+		$project->project_status = $status;
+		$project->project_priority = isset($body['priority']) ? $this->intValue($body['priority'], -1, 1, 'priority') : 0;
+		$project->project_type = 0;
+		$project->project_private = 0;
+		$project->project_color_identifier = 'FFFFFF';
+		$project->project_percent_complete = 0;
+		if (($msg = $project->store())) {
+			$this->fail(422, 'not_saved', is_array($msg) ? implode(' ', $msg) : (string)$msg);
+		}
+		return $this->getProject((int)$project->project_id);
+	}
+
 	function listProjectTasks($id)
 	{
 		$this->requireModule('tasks');
@@ -286,11 +359,14 @@ class CApi
 		if (!getPermission('tasks', 'edit', $id)) {
 			$this->fail(403, 'forbidden', 'You may not edit this task.');
 		}
-		$body = $this->body(array('percent_complete', 'priority', 'name', 'description', 'start_date', 'end_date', 'assignees'));
+		$body = $this->body(array('percent_complete', 'priority', 'name', 'description', 'start_date', 'end_date', 'assignees',
+			'depends_on'));
 		if (!$body) {
 			$this->fail(400, 'invalid_body', 'Send at least one of percent_complete, priority, name, description, '
-				. 'start_date, end_date, assignees.');
+				. 'start_date, end_date, assignees, depends_on.');
 		}
+		$dependsOn = array_key_exists('depends_on', $body)
+			? $this->dependsOnValue($body['depends_on'], (int)$task->task_project, (int)$id) : null;
 		if (isset($body['name'])) {
 			$task->task_name = $this->nameValue($body['name']);
 		}
@@ -332,10 +408,158 @@ class CApi
 		if ($assignees !== null) {
 			$this->assign($task, $assignees);
 		}
+		if ($dependsOn !== null) {
+			$this->setDependencies($task, $dependsOn);
+		}
 		if (isset($body['end_date']) || isset($body['percent_complete'])) {
 			$task->addReminder();
 		}
+		return $this->withWarnings($this->savedTask($id));
+	}
+
+	/**
+	 * DELETE /v1/tasks/{id}: removes a planning mistake. A task with subtasks or with work
+	 * logged on it is refused (409): those keep history, and stay for the web pages to delete.
+	 * Tasks that depended on it lose that dependency.
+	 */
+	function deleteTask($id)
+	{
+		$this->requireModule('tasks', true);
+		$task = $this->loadTask($id);
+		if (!getPermission('tasks', 'delete', $id)) {
+			$this->fail(403, 'forbidden', 'You may not delete this task.');
+		}
+		$q = new DBQuery;
+		$q->addTable('tasks');
+		$q->addQuery('COUNT(*)');
+		$q->addWhere('task_parent = ' . (int)$id . ' AND task_id <> ' . (int)$id);
+		if ((int)$q->loadResult() > 0) {
+			$this->fail(409, 'has_subtasks', 'This task has subtasks: delete them first, or delete it in dotPulse.');
+		}
+		$q = new DBQuery;
+		$q->addTable('task_log');
+		$q->addQuery('COUNT(*)');
+		$q->addWhere('task_log_task = ' . (int)$id);
+		if ((int)$q->loadResult() > 0 || (float)$task->task_hours_worked > 0) {
+			$this->fail(409, 'has_work', 'Work is logged on this task: it can only be deleted in dotPulse.');
+		}
+		$q = new DBQuery;
+		$q->addTable('task_dependencies');
+		$q->addQuery('dependencies_task_id');
+		$q->addWhere('dependencies_req_task_id = ' . (int)$id);
+		$dependents = array_map('intval', $q->loadColumn());
+		$name = $task->task_name;
+		$project = (int)$task->task_project;
+		if (($msg = $task->delete())) {
+			$this->fail(422, 'not_deleted', is_array($msg) ? implode(' ', $msg) : $this->AppUI->_((string)$msg));
+		}
+		$q = new DBQuery;
+		$q->setDelete('task_dependencies');
+		$q->addWhere('dependencies_req_task_id = ' . (int)$id);
+		$q->exec();
+		$q = new DBQuery;
+		$q->setDelete('task_claims');
+		$q->addWhere('task_id = ' . (int)$id);
+		$q->exec();
+		return array('data' => array('id' => (int)$id, 'name' => $name, 'project_id' => $project, 'deleted' => true,
+			'dependents_updated' => $dependents));
+	}
+
+	/**
+	 * POST /v1/tasks/{id}/claim {"agent": "..."}: marks the task as being worked on by one
+	 * agent (a session, a worktree), so agents working in parallel do not pick the same task.
+	 * The first claim wins: another agent gets 409 until it is released. Claiming again with
+	 * the same agent name renews it. Assignees do not change.
+	 */
+	function claimTask($id)
+	{
+		$this->requireModule('tasks', true);
+		$this->loadTask($id);
+		if (!getPermission('tasks', 'edit', $id)) {
+			$this->fail(403, 'forbidden', 'You may not edit this task.');
+		}
+		$body = $this->body(array('agent'));
+		$agent = $this->agentValue($body['agent'] ?? null);
+		// One row per task (primary key): of two agents claiming at once, one insert is ignored.
+		db_exec('INSERT IGNORE INTO ' . dPgetConfig('dbprefix', '') . 'task_claims'
+			. ' (task_id, claim_agent, claim_user, claim_token, claim_date) VALUES ('
+			. (int)$id . ', ' . $this->quote($agent) . ', ' . $this->user_id . ', '
+			. $this->quote(mb_substr($this->token_name, 0, 100)) . ', ' . $this->quote(date('Y-m-d H:i:s')) . ')');
+		if (db_affected_rows() < 1) {
+			$claim = $this->claimOf($id);
+			if (!$claim || $claim['agent'] !== $agent || $claim['user_id'] != $this->user_id) {
+				$this->fail(409, 'claimed', $claim
+					? 'Task ' . $id . ' is claimed by "' . $claim['agent'] . '" since ' . $claim['since'] . '.'
+					: 'Task ' . $id . ' could not be claimed: try again.');
+			}
+			$q = new DBQuery;
+			$q->addTable('task_claims');
+			$q->addUpdate('claim_date', date('Y-m-d H:i:s'));
+			$q->addWhere('task_id = ' . (int)$id);
+			$q->exec();
+		}
 		return $this->savedTask($id);
+	}
+
+	/**
+	 * DELETE /v1/tasks/{id}/claim?agent=...: ends the agent's claim. With force=1 it ends
+	 * whoever's claim it is (a session that stopped without releasing its task).
+	 */
+	function releaseTask($id)
+	{
+		$this->requireModule('tasks', true);
+		$this->loadTask($id);
+		if (!getPermission('tasks', 'edit', $id)) {
+			$this->fail(403, 'forbidden', 'You may not edit this task.');
+		}
+		$force = dPgetParam($_GET, 'force') === '1';
+		$claim = $this->claimOf($id);
+		if ($claim && !$force) {
+			$agent = $this->agentValue(dPgetParam($_GET, 'agent'));
+			if ($claim['agent'] !== $agent || $claim['user_id'] != $this->user_id) {
+				$this->fail(409, 'claimed', 'Task ' . $id . ' is claimed by "' . $claim['agent'] . '", not by "' . $agent
+					. '": add force=1 to release it anyway.');
+			}
+		}
+		if ($claim) {
+			$q = new DBQuery;
+			$q->setDelete('task_claims');
+			$q->addWhere('task_id = ' . (int)$id);
+			$q->exec();
+		}
+		return $this->savedTask($id);
+	}
+
+	function agentValue($value)
+	{
+		if (!is_string($value) || trim($value) === '' || mb_strlen($value) > 100) {
+			$this->fail(400, 'invalid_parameter', 'agent must be a name of 1 to 100 characters for the session or worktree.');
+		}
+		return trim((string)preg_replace('/[\x00-\x1F\x7F]+/', ' ', $value));
+	}
+
+	/** The task's claim as the API shows it, null when nobody has claimed it. */
+	function claimOf($id)
+	{
+		$claims = $this->claims(array((int)$id));
+		return $claims[(int)$id] ?? null;
+	}
+
+	function claims($ids)
+	{
+		$q = new DBQuery;
+		$q->addTable('task_claims');
+		$q->addQuery('task_id, claim_agent, claim_user, claim_date');
+		$q->addWhere('task_id IN (' . implode(',', array_map('intval', $ids)) . ')');
+		$out = array();
+		foreach ($q->loadList() as $c) {
+			$out[(int)$c['task_id']] = array(
+				'agent' => $c['claim_agent'],
+				'user_id' => (int)$c['claim_user'],
+				'since' => $this->date($c['claim_date']),
+			);
+		}
+		return $out;
 	}
 
 	/**
@@ -350,7 +574,7 @@ class CApi
 			$this->fail(403, 'forbidden', 'You may not add tasks.');
 		}
 		$body = $this->body(array('name', 'description', 'start_date', 'end_date', 'duration', 'duration_unit',
-			'priority', 'milestone', 'parent_id', 'assignees'));
+			'priority', 'milestone', 'parent_id', 'assignees', 'depends_on'));
 		if (!isset($body['name'])) {
 			$this->fail(400, 'invalid_parameter', 'name is required.');
 		}
@@ -398,12 +622,16 @@ class CApi
 			$task->task_parent = $parent_id;
 		}
 		$assignees = isset($body['assignees']) ? $this->assigneesValue($body['assignees']) : array($this->user_id);
+		$dependsOn = isset($body['depends_on']) ? $this->dependsOnValue($body['depends_on'], (int)$project_id, 0) : array();
 		if (($msg = $task->store())) {
 			$this->fail(422, 'not_saved', is_array($msg) ? implode(' ', $msg) : (string)$msg);
 		}
 		$this->assign($task, $assignees);
+		if ($dependsOn) {
+			$this->setDependencies($task, $dependsOn);
+		}
 		$task->addReminder();
-		return $this->savedTask((int)$task->task_id);
+		return $this->withWarnings($this->savedTask((int)$task->task_id));
 	}
 
 	/** GET /v1/users: the users the token's user may assign tasks to, as the task form lists them. */
@@ -683,6 +911,18 @@ class CApi
 			$loggedByTask[(int)$l['task_log_task']] = (float)$l['hours'];
 		}
 
+		$q = new DBQuery;
+		$q->addTable('task_dependencies');
+		$q->addQuery('dependencies_task_id, dependencies_req_task_id');
+		$q->addWhere('dependencies_task_id IN (' . $in . ')');
+		$q->addOrder('dependencies_task_id, dependencies_req_task_id');
+		$dependsOn = array();
+		foreach ($q->loadList() as $d) {
+			$dependsOn[(int)$d['dependencies_task_id']][] = (int)$d['dependencies_req_task_id'];
+		}
+
+		$claims = $this->claims($ids);
+
 		$out = array();
 		foreach ($rows as $r) {
 			$tid = (int)$r['task_id'];
@@ -707,6 +947,8 @@ class CApi
 				'percent_complete' => (int)$r['task_percent_complete'],
 				'hours_worked' => round($hours, 3),
 				'assignees' => $assigneesByTask[$tid] ?? array(),
+				'depends_on' => $dependsOn[$tid] ?? array(),
+				'claimed_by' => $claims[$tid] ?? null,
 			);
 		}
 		return $out;
@@ -880,6 +1122,98 @@ class CApi
 		$task->updateAssigned(implode(',', $ids), array_fill_keys($ids, 100));
 	}
 
+	/**
+	 * The tasks a task depends on: at most 50 ids of tasks of the same project that the
+	 * user can see, not the task itself, and none that already depends on the task
+	 * (directly or through others), which would make a cycle. $task_id is 0 for a new task.
+	 */
+	function dependsOnValue($value, $project_id, $task_id)
+	{
+		if (!is_array($value) || count($value) > 50) {
+			$this->fail(400, 'invalid_parameter', 'depends_on must be a list of at most 50 task ids.');
+		}
+		$ids = array();
+		foreach ($value as $dep) {
+			$dep = $this->intValue($dep, 1, PHP_INT_MAX, 'depends_on');
+			if ($dep == $task_id) {
+				$this->fail(400, 'invalid_parameter', 'A task cannot depend on itself.');
+			}
+			$row = $this->taskRow($dep);
+			if (!$row || !$this->canAccessTask($row) || (int)$row['task_project'] != (int)$project_id) {
+				$this->fail(400, 'invalid_parameter', 'depends_on must list tasks of the same project (task ' . $dep . ' is not one).');
+			}
+			$ids[$dep] = $dep;
+		}
+		if ($task_id && $ids) {
+			// Walk what the new prerequisites depend on: reaching the task means a cycle.
+			$seen = array();
+			$todo = array_values($ids);
+			while ($todo) {
+				$q = new DBQuery;
+				$q->addTable('task_dependencies');
+				$q->addQuery('DISTINCT dependencies_req_task_id');
+				$q->addWhere('dependencies_task_id IN (' . implode(',', array_map('intval', $todo)) . ')');
+				$todo = array();
+				foreach ($q->loadColumn() as $req) {
+					$req = (int)$req;
+					if ($req == $task_id) {
+						$this->fail(400, 'invalid_parameter', 'These dependencies would make a cycle: a task in depends_on already depends on this task.');
+					}
+					if (!isset($seen[$req])) {
+						$seen[$req] = true;
+						$todo[] = $req;
+					}
+				}
+			}
+		}
+		return array_values($ids);
+	}
+
+	/** Replaces the task's dependencies (CTask::store() keeps no delays either). */
+	function setDependencies($task, $ids)
+	{
+		$task->updateDependencies(implode(',', array_map('intval', $ids)));
+	}
+
+	/**
+	 * Adds "warnings" to a saved task's answer when its dates clash with its dependencies:
+	 * it starts before a task it depends on ends, or a task that depends on it starts
+	 * before it ends. Dates are never moved for the caller.
+	 */
+	function withWarnings($result)
+	{
+		$t = $result['data'];
+		$warnings = array();
+		$q = new DBQuery;
+		$q->addTable('task_dependencies', 'td');
+		$q->innerJoin('tasks', 't', 't.task_id = td.dependencies_req_task_id');
+		$q->addQuery('t.task_id, t.task_name, t.task_end_date');
+		$q->addWhere('td.dependencies_task_id = ' . (int)$t['id']);
+		$q->addOrder('t.task_id');
+		foreach ($q->loadList() as $r) {
+			$end = $this->date($r['task_end_date']);
+			if ($t['start_date'] && $end && $end > $t['start_date']) {
+				$warnings[] = 'It starts before task ' . $r['task_id'] . ' ("' . $r['task_name'] . '"), which it depends on, ends at ' . $end . '.';
+			}
+		}
+		$q = new DBQuery;
+		$q->addTable('task_dependencies', 'td');
+		$q->innerJoin('tasks', 't', 't.task_id = td.dependencies_task_id');
+		$q->addQuery('t.task_id, t.task_name, t.task_start_date');
+		$q->addWhere('td.dependencies_req_task_id = ' . (int)$t['id']);
+		$q->addOrder('t.task_id');
+		foreach ($q->loadList() as $r) {
+			$start = $this->date($r['task_start_date']);
+			if ($t['end_date'] && $start && $start < $t['end_date']) {
+				$warnings[] = 'Task ' . $r['task_id'] . ' ("' . $r['task_name'] . '") depends on it but starts at ' . $start . ', before it ends.';
+			}
+		}
+		if ($warnings) {
+			$result['warnings'] = $warnings;
+		}
+		return $result;
+	}
+
 	/** Every change made through the API goes to the audit log, with the token's name. */
 	function auditWrite($method, $route, $result)
 	{
@@ -889,7 +1223,7 @@ class CApi
 			$details .= ' -> ' . $id;
 		}
 		$details .= ' (token "' . $this->token_name . '")';
-		$object = strpos($route, 'v1/tasks/') === 0 || $method == 'POST' ? 'tasks' : '';
+		$object = $route == 'v1/projects' ? 'projects' : (strpos($route, 'v1/tasks/') === 0 || $method == 'POST' ? 'tasks' : '');
 		$object_id = 0;
 		if (preg_match('#^v1/tasks/(\d+)#', $route, $m)) {
 			$object_id = (int)$m[1];

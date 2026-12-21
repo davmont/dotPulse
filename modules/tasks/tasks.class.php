@@ -859,6 +859,19 @@ class CTask extends CDpObject
 		}
 		$q->clear();
 
+		// delete claims of agents working in parallel (REST API)
+		$q->setDelete('task_claims');
+		if (!empty($childrenlist)) {
+			$q->addWhere('task_id IN (' . implode(', ', $childrenlist)
+				. ', ' . $task->task_id . ')');
+		} else {
+			$q->addWhere('task_id=' . (int)$task->task_id);
+		}
+		if (!($q->exec())) {
+			return db_error();
+		}
+		$q->clear();
+
 		// delete task departments
 		$q->setDelete('task_departments');
 		if (!empty($childrenlist)) {

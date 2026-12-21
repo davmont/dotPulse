@@ -100,12 +100,16 @@ curl -H "Authorization: Bearer $TOKEN" https://pm.example.com/api.php/v1/me
 | --- | --- | --- |
 | `GET /v1/me` | | El usuario del token |
 | `GET /v1/projects` | | Los proyectos, en una lista |
+| `POST /v1/projects` | token de escritura | El nuevo proyecto (201) |
 | `GET /v1/projects/{id}` | | Un proyecto |
 | `GET /v1/projects/{id}/tasks` | | Las tareas del proyecto, en una lista |
 | `POST /v1/projects/{id}/tasks` | token de escritura | La nueva tarea (201) |
 | `GET /v1/tasks` | | Las tareas, en una lista |
 | `GET /v1/tasks/{id}` | | Una tarea |
 | `PATCH /v1/tasks/{id}` | token de escritura | La tarea |
+| `DELETE /v1/tasks/{id}` | token de escritura | Lo que se ha borrado |
+| `POST /v1/tasks/{id}/claim` | token de escritura | La tarea, reservada (201) |
+| `DELETE /v1/tasks/{id}/claim` | token de escritura | La tarea, liberada |
 | `GET /v1/tasks/{id}/logs` | | El registro de trabajo de la tarea, en una lista |
 | `POST /v1/tasks/{id}/logs` | token de escritura | La nueva entrada del registro (201) |
 | `GET /v1/users` | | Los usuarios a los que el usuario del token puede asignar tareas |
@@ -134,6 +138,25 @@ lista ProjectStatus, por ejemplo 3 = En curso), `company` (id de la empresa) y `
 
 `percent_complete` se calcula a partir de las tareas del proyecto.
 
+### POST /v1/projects { #post-v1projects }
+
+Crea un proyecto, como el formulario de proyectos: el usuario del token es su creador.
+Campos:
+
+| Campo | Obligatorio | |
+| --- | --- | --- |
+| `name` | sí | Se corta a 255 caracteres |
+| `short_name` | no | Se corta a 10 caracteres; de forma predeterminada, el comienzo del nombre |
+| `company_id` | no | Una empresa que el usuario puede ver. De forma predeterminada, la empresa del usuario (obligatorio si no pertenece a ninguna) |
+| `description` | no | Texto |
+| `start_date`, `end_date` | no | Fechas como en los registros, más abajo. El inicio es, de forma predeterminada, hoy; una fecha sin hora empieza a las 00:00 y termina a las 23:59:59 |
+| `owner_id` | no | Un id de usuario; de forma predeterminada, el usuario del token |
+| `status` | no | Un valor de la lista ProjectStatus (predeterminado 0, Sin definir) |
+| `priority` | no | -1, 0 o 1 |
+
+Necesita un token de escritura y permiso para añadir proyectos. Devuelve 201 y el
+proyecto.
+
 ### GET /v1/projects/{id} { #get-v1projectsid }
 
 Un proyecto.
@@ -160,10 +183,14 @@ Las tareas que el usuario puede ver, por proyecto y fecha de inicio. Filtros:
   "start_date": "2026-11-03T09:00:00", "end_date": "2026-11-05T18:00:00",
   "duration": 3, "duration_unit": "days", "status": 0, "priority": 0,
   "percent_complete": 40, "hours_worked": 6.5,
-  "assignees": [{"user_id": 2, "name": "Ana Lopez", "percent": 100}]
+  "assignees": [{"user_id": 2, "name": "Ana Lopez", "percent": 100}],
+  "depends_on": [10, 11],
+  "claimed_by": {"agent": "feature-login", "user_id": 1, "since": "2026-11-03T10:15:00"}
 }
 ```
 
+`depends_on` lista las tareas de las que depende esta. `claimed_by` es `null` salvo
+que un agente haya reservado la tarea (consulte `POST /v1/tasks/{id}/claim`).
 `parent_id` es `null` en las tareas de primer nivel. `duration_unit` es `days` o
 `hours`. `status` es 0 (activa) o -1 (inactiva); `priority` es -1 (baja), 0 (normal)
 o 1 (alta).
@@ -184,9 +211,15 @@ Cambia los campos enviados, al menos uno de:
 | `description` | Texto |
 | `start_date`, `end_date` | Fechas como en los registros, más abajo; una fecha sin hora, como al crear una tarea. Se rechazan (422 `dynamic_task`) en una tarea cuyas fechas vienen de sus subtareas; cuando *Restringir edición de tiempo de tareas* está activo, solo el propietario de la tarea, el propietario del proyecto o un administrador pueden cambiar las fechas (403 en caso contrario). Las tareas que dependen de esta se mueven como en el formulario web. |
 | `assignees` | Una lista de ids de usuario (consulte `GET /v1/users`); sustituye a los asignados, cada uno al 100 % |
+| `depends_on` | Una lista de ids de tareas del mismo proyecto; sustituye a las dependencias de la tarea (`[]` las quita). Una tarea no puede depender de sí misma ni de una tarea que ya depende de ella (400). |
 
 Necesita un token de escritura y permiso de edición sobre la tarea. Devuelve la
 tarea.
+
+Cuando las fechas de la tarea chocan con sus dependencias (empieza antes de que
+termine una tarea de la que depende, o una tarea que depende de ella empieza antes de
+que termine), la respuesta lleva una lista `warnings` junto a `data`. Las fechas no se
+mueven solas: cámbielas, o cambie las dependencias, si el choque es un error.
 
 ```sh
 curl -X PATCH -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
@@ -208,9 +241,10 @@ Campos:
 | `milestone` | no | `true` para un hito |
 | `parent_id` | no | Una tarea del mismo proyecto que el usuario puede ver |
 | `assignees` | no | Ids de usuario (consulte `GET /v1/users`), cada uno al 100 %. De forma predeterminada, el usuario del token, como en el formulario web. |
+| `depends_on` | no | Ids de tareas del mismo proyecto de las que depende esta |
 
 Necesita un token de escritura, permiso de lectura sobre el proyecto y permiso para
-añadir tareas. Devuelve 201 y la tarea. Los correos de asignación, los recordatorios
+añadir tareas. Devuelve 201 y la tarea, con `warnings` como en `PATCH`. Los correos de asignación, los recordatorios
 de vencimiento y los webhooks del proyecto siguen la configuración del sitio, como en
 el formulario web.
 
@@ -219,6 +253,35 @@ curl -X POST -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/jso
   -d '{"name": "Write the release notes", "end_date": "2026-12-18"}' \
   https://pm.example.com/api.php/v1/projects/1/tasks
 ```
+
+### DELETE /v1/tasks/{id} { #delete-v1tasksid }
+
+Borra una tarea creada por error. Se rechaza una tarea con subtareas (409
+`has_subtasks`) o con trabajo registrado (409 `has_work`): esas se borran en las
+páginas web, que borran también las subtareas y los registros. Las tareas que
+dependían de ella pierden esa dependencia.
+
+Necesita un token de escritura y permiso de borrado sobre la tarea. Devuelve
+`{"data": {"id", "name", "project_id", "deleted": true, "dependents_updated": [ids]}}`.
+
+### POST /v1/tasks/{id}/claim { #post-v1tasksidclaim }
+
+Para agentes que trabajan en paralelo en el mismo proyecto: marca la tarea como en
+manos de un agente, para que los demás no la toquen. El cuerpo da el nombre del
+agente: `{"agent": "feature-login"}` (de 1 a 100 caracteres, por ejemplo la rama o el
+worktree de la sesión). Gana la primera reserva; otro agente recibe 409 `claimed`
+hasta que se libere. Reservar de nuevo con el mismo nombre la renueva. Los asignados
+no cambian.
+
+Necesita un token de escritura y permiso de edición sobre la tarea. Devuelve 201 y la
+tarea.
+
+### DELETE /v1/tasks/{id}/claim { #delete-v1tasksidclaim }
+
+Termina una reserva: `?agent=feature-login` para la del propio agente (409 si es de
+otro), o `?force=1` para la de cualquiera, como una sesión que se detuvo sin liberar
+su tarea. Necesita un token de escritura y permiso de edición sobre la tarea. Devuelve
+la tarea.
 
 ### GET /v1/users { #get-v1users }
 

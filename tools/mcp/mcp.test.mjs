@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { PassThrough } from 'node:stream';
 import {
-	readConfig, DotPulseApi, McpServer, TOOLS, checkArgs, serve, localNow,
+	readConfig, DotPulseApi, McpServer, TOOLS, checkArgs, serve, localNow, createPlan, ApiError,
 } from '../../mcp/dotpulse-mcp.mjs';
 
 const CONFIG = { url: 'https://pm.example.com', token: 'dpp_' + 'a'.repeat(40), readOnly: false };
@@ -44,6 +44,8 @@ test('readConfig: needs the URL and token, https unless local', () => {
 	assert.equal(readConfig({ DOTPULSE_URL: 'http://pm.lan', DOTPULSE_TOKEN: 't', DOTPULSE_ALLOW_HTTP: '1' }).url, 'http://pm.lan');
 	const c = readConfig({ DOTPULSE_URL: 'https://pm.example.com/api.php/', DOTPULSE_TOKEN: ' t ', DOTPULSE_READ_ONLY: '1' });
 	assert.deepEqual(c, { url: 'https://pm.example.com', token: 't', readOnly: true });
+	// An API address copied from the docs is cut back to the site's address.
+	assert.equal(readConfig({ DOTPULSE_URL: 'https://pm.example.com/pm/api.php/v1/me', DOTPULSE_TOKEN: 't' }).url, 'https://pm.example.com/pm');
 	assert.throws(() => readConfig({ DOTPULSE_URL: 'https://pm.example.com/?x=1', DOTPULSE_TOKEN: 't' }), /query string/);
 	assert.throws(() => readConfig({ DOTPULSE_URL: 'https://pm.example.com/#frag', DOTPULSE_TOKEN: 't' }), /fragment/);
 	assert.throws(() => readConfig({ DOTPULSE_URL: 'https://user:pass@pm.example.com', DOTPULSE_TOKEN: 't' }), /credentials/);
@@ -201,4 +203,101 @@ test('serve: one JSON message per line, parse errors answered', async () => {
 
 test('localNow has the API date format', () => {
 	assert.equal(localNow(new Date(2026, 0, 2, 3, 4, 5)), '2026-01-02T03:04:05');
+});
+
+/** A fake API for create_plan: each created task gets the next id; fail names a task that is refused. */
+function planApi({ fail, warn } = {}) {
+	const bodies = [];
+	let next = 100;
+	return {
+		bodies,
+		request: async (method, path, { body }) => {
+			assert.equal(method, 'POST');
+			assert.equal(path, '/v1/projects/9/tasks');
+			bodies.push(body);
+			if (body.name === fail) {
+				throw new ApiError(400, 'invalid_parameter', 'nope');
+			}
+			const id = next++;
+			return { data: { id, name: body.name }, warnings: body.name === warn ? ['clash'] : undefined };
+		},
+	};
+}
+
+test('create_plan: parents and prerequisites first, keys resolved to the new ids', async () => {
+	const api = planApi({ warn: 'Build' });
+	const r = await createPlan(api, 9, [
+		{ key: 'build', name: 'Build', parent: 'm1', depends_on: ['design', 44] },
+		{ key: 'm1', name: 'Milestone', milestone: true },
+		{ key: 'design', name: 'Design', parent: 'm1', duration: 3, duration_unit: 'days' },
+	]);
+	assert.equal(r.complete, true);
+	assert.deepEqual(r.created.map((c) => c.key), ['m1', 'design', 'build']);
+	assert.deepEqual(api.bodies[0], { name: 'Milestone', milestone: true });
+	assert.deepEqual(api.bodies[1], { name: 'Design', duration: 3, duration_unit: 'days', parent_id: 100 });
+	assert.deepEqual(api.bodies[2], { name: 'Build', parent_id: 100, depends_on: [101, 44] });
+	assert.deepEqual(r.warnings, ['build (task 102): clash']);
+});
+
+test('create_plan: the whole plan is checked before anything is created', async () => {
+	const bad = async (tasks, re) => {
+		const api = planApi();
+		await assert.rejects(createPlan(api, 9, tasks), re);
+		assert.equal(api.bodies.length, 0);
+	};
+	await bad([{ key: 'a', name: 'A' }, { key: 'a', name: 'B' }], /used twice/);
+	await bad([{ key: 'a', name: 'A', depends_on: ['zz'] }], /not a key of the plan/);
+	await bad([{ key: 'a', name: 'A', depends_on: ['b'] }, { key: 'b', name: 'B', parent: 'a' }], /cycle: a -> b -> a/);
+	await bad([{ key: 'a', name: 'A', depends_on: ['a'] }], /cycle/);
+	await bad([{ key: 'a', name: 'A', priority: 5 }], /tasks\[0\]: priority/);
+	await bad([{ key: 'a', name: 'A', depends_on: [1.5] }], /tasks\[0\]: depends_on/);
+	await bad([{ key: 'a', name: 'A', colour: 'red' }], /Unknown argument: colour/);
+});
+
+test('create_plan: a refused task stops the plan and reports what was created', async () => {
+	const api = planApi({ fail: 'B' });
+	const r = await createPlan(api, 9, [
+		{ key: 'a', name: 'A' }, { key: 'b', name: 'B', depends_on: ['a'] }, { key: 'c', name: 'C' },
+	]);
+	assert.equal(r.complete, false);
+	assert.deepEqual(r.created, [{ key: 'a', id: 100, name: 'A' }]);
+	assert.deepEqual(r.failed, { key: 'b', error: 'invalid_parameter: nope' });
+	assert.deepEqual(r.not_created, ['c']);
+});
+
+test('create_plan through the server: items are checked as objects', async () => {
+	const { s } = server({ 'GET /v1/me': ME('write') });
+	const r = await s.handle(rpc(1, 'tools/call', { name: 'create_plan', arguments: { project_id: 9, tasks: ['x'] } }));
+	assert.equal(r.result.isError, true);
+	const r2 = await s.handle(rpc(2, 'tools/call', { name: 'create_plan', arguments: { project_id: 9, tasks: [] } }));
+	assert.equal(r2.result.isError, true);
+});
+
+test('dependencies, claims and deletes reach the API as documented', async () => {
+	const saved = { ...TASK, depends_on: [7], claimed_by: { agent: 'wt-1', user_id: 1, since: '2026-12-21T10:00:00' } };
+	const { s, calls } = server({
+		'GET /v1/me': ME('write'),
+		'PATCH /v1/tasks/12': [200, { data: saved, warnings: ['It starts before task 7 ends.'] }],
+		'POST /v1/tasks/12/claim': [201, { data: saved }],
+		'DELETE /v1/tasks/12/claim': [200, { data: TASK }],
+		'DELETE /v1/tasks/12': [200, { data: { id: 12, deleted: true, dependents_updated: [] } }],
+		'POST /v1/projects': [201, { data: { id: 5, name: 'New', short_name: 'New', company: { id: 1, name: 'Acme' }, status_name: 'Not Defined', description: '' } }],
+	});
+	const call = async (name, args) => JSON.parse(text(await s.handle(rpc(1, 'tools/call', { name, arguments: args }))));
+	const u = await call('update_task', { task_id: 12, depends_on: [7] });
+	assert.deepEqual(calls.at(-1).body, { depends_on: [7] });
+	assert.deepEqual(u.depends_on, [7]);
+	assert.deepEqual(u.warnings, ['It starts before task 7 ends.']);
+	const c = await call('claim_task', { task_id: 12, agent: 'wt-1' });
+	assert.deepEqual(calls.at(-1).body, { agent: 'wt-1' });
+	assert.equal(c.claimed_by, 'wt-1 (since 2026-12-21T10:00:00)');
+	await call('release_task', { task_id: 12, agent: 'wt-1', force: true });
+	assert.equal(calls.at(-1).url.searchParams.get('agent'), 'wt-1');
+	assert.equal(calls.at(-1).url.searchParams.get('force'), '1');
+	assert.equal((await call('delete_task', { task_id: 12 })).deleted, true);
+	assert.equal(calls.at(-1).init.method, 'DELETE');
+	assert.equal((await call('create_project', { name: 'New' })).id, 5);
+	assert.deepEqual(calls.at(-1).body, { name: 'New' });
+	assert.equal(TOOLS.find((t) => t.name === 'delete_task').annotations.destructiveHint, true);
+	assert.equal(TOOLS.filter((t) => t.annotations.destructiveHint).length, 1);
 });
