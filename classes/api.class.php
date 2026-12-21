@@ -481,23 +481,24 @@ class CApi
 		$body = $this->body(array('agent'));
 		$agent = $this->agentValue($body['agent'] ?? null);
 		// One row per task (primary key): of two agents claiming at once, one insert is ignored.
+		// Who holds the claim is read back rather than taken from the affected row count,
+		// which some servers report as 1 for an ignored insert.
 		db_exec('INSERT IGNORE INTO ' . dPgetConfig('dbprefix', '') . 'task_claims'
 			. ' (task_id, claim_agent, claim_user, claim_token, claim_date) VALUES ('
 			. (int)$id . ', ' . $this->quote($agent) . ', ' . $this->user_id . ', '
 			. $this->quote(mb_substr($this->token_name, 0, 100)) . ', ' . $this->quote(date('Y-m-d H:i:s')) . ')');
-		if (db_affected_rows() < 1) {
-			$claim = $this->claimOf($id);
-			if (!$claim || $claim['agent'] !== $agent || $claim['user_id'] != $this->user_id) {
-				$this->fail(409, 'claimed', $claim
-					? 'Task ' . $id . ' is claimed by "' . $claim['agent'] . '" since ' . $claim['since'] . '.'
-					: 'Task ' . $id . ' could not be claimed: try again.');
-			}
-			$q = new DBQuery;
-			$q->addTable('task_claims');
-			$q->addUpdate('claim_date', date('Y-m-d H:i:s'));
-			$q->addWhere('task_id = ' . (int)$id);
-			$q->exec();
+		$claim = $this->claimOf($id);
+		if (!$claim || $claim['agent'] !== $agent || $claim['user_id'] != $this->user_id) {
+			$this->fail(409, 'claimed', $claim
+				? 'Task ' . $id . ' is claimed by "' . $claim['agent'] . '" since ' . $claim['since'] . '.'
+				: 'Task ' . $id . ' could not be claimed: try again.');
 		}
+		// The holder claiming again renews the claim.
+		$q = new DBQuery;
+		$q->addTable('task_claims');
+		$q->addUpdate('claim_date', date('Y-m-d H:i:s'));
+		$q->addWhere('task_id = ' . (int)$id . ' AND claim_user = ' . $this->user_id . ' AND claim_agent = ' . $this->quote($agent));
+		$q->exec();
 		return $this->savedTask($id);
 	}
 
