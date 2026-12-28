@@ -58,10 +58,14 @@ with the name of its token.
     === "Claude Code"
 
         ```sh
-        claude mcp add dotpulse \
+        claude mcp add --scope user dotpulse \
           -e DOTPULSE_URL=https://pm.example.com -e DOTPULSE_TOKEN=dpp_... \
           -- node /path/to/dotpulse-mcp.mjs
         ```
+
+        `--scope user` makes dotPulse available in every directory. Without it, Claude Code
+        registers the server only for the directory you run the command in, and sessions
+        elsewhere cannot use it. Sessions already open need a restart.
 
     === "Other assistants"
 
@@ -86,14 +90,14 @@ the token could.
 | `search` | Projects and tasks by name |
 | `list_users` | The people you can assign tasks to |
 | `log_time` | Logs hours on a task, and optionally its new progress (read and write) |
-| `update_task` | Changes a task's progress, priority, name, description, dates or assignees (read and write) |
+| `update_task` | Changes a task's progress, priority, name, description, dates, assignees, dependencies or parent task (read and write) |
 | `create_task` | Adds a task to a project, optionally with the tasks it depends on (read and write) |
 | `create_project` | Creates a project (read and write) |
 | `create_plan` | Adds many tasks at once: milestones, tasks, subtasks and their dependencies (read and write) |
 | `delete_task` | Deletes a task created by mistake; not one with subtasks or work logged (read and write) |
 | `claim_task`, `release_task` | Mark a task as being worked on by one assistant session, and release it (read and write) |
 
-`update_task` also changes a task's dependencies. When dates clash with dependencies (a
+Tasks can be created with progress already made, for plans that include finished work. When dates clash with dependencies (a
 task starts before one it depends on ends), the assistant is told so; dates are never
 moved for it.
 

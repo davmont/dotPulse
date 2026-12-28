@@ -360,13 +360,17 @@ class CApi
 			$this->fail(403, 'forbidden', 'You may not edit this task.');
 		}
 		$body = $this->body(array('percent_complete', 'priority', 'name', 'description', 'start_date', 'end_date', 'assignees',
-			'depends_on'));
+			'depends_on', 'parent_id'));
 		if (!$body) {
 			$this->fail(400, 'invalid_body', 'Send at least one of percent_complete, priority, name, description, '
-				. 'start_date, end_date, assignees, depends_on.');
+				. 'start_date, end_date, assignees, depends_on, parent_id.');
 		}
 		$dependsOn = array_key_exists('depends_on', $body)
 			? $this->dependsOnValue($body['depends_on'], (int)$task->task_project, (int)$id) : null;
+		$oldParent = (int)$task->task_parent;
+		if (array_key_exists('parent_id', $body)) {
+			$task->task_parent = $this->newParentValue($body['parent_id'], $task, (array)$dependsOn);
+		}
 		if (isset($body['name'])) {
 			$task->task_name = $this->nameValue($body['name']);
 		}
@@ -404,6 +408,12 @@ class CApi
 		}
 		if (($msg = $task->store())) {
 			$this->fail(422, 'not_saved', is_array($msg) ? implode(' ', $msg) : (string)$msg);
+		}
+		if ($oldParent != (int)$task->task_parent && $oldParent != (int)$id) {
+			// store() leaves the old parent alone when the task moves to the top level.
+			$old = new CTask;
+			$old->load($oldParent); // recalculates a dynamic task from its subtasks
+			$old->updateDynamics();
 		}
 		if ($assignees !== null) {
 			$this->assign($task, $assignees);
@@ -575,7 +585,7 @@ class CApi
 			$this->fail(403, 'forbidden', 'You may not add tasks.');
 		}
 		$body = $this->body(array('name', 'description', 'start_date', 'end_date', 'duration', 'duration_unit',
-			'priority', 'milestone', 'parent_id', 'assignees', 'depends_on'));
+			'priority', 'milestone', 'parent_id', 'assignees', 'depends_on', 'percent_complete'));
 		if (!isset($body['name'])) {
 			$this->fail(400, 'invalid_parameter', 'name is required.');
 		}
@@ -589,7 +599,8 @@ class CApi
 		$task->task_access = 0;
 		$task->task_dynamic = 0;
 		$task->task_status = 0;
-		$task->task_percent_complete = 0;
+		$task->task_percent_complete = isset($body['percent_complete'])
+			? $this->intValue($body['percent_complete'], 0, 100, 'percent_complete') : 0;
 		$task->task_priority = isset($body['priority']) ? $this->intValue($body['priority'], -1, 1, 'priority') : 0;
 		$task->task_milestone = empty($body['milestone']) ? 0 : 1;
 		$start = $this->dateValue($body['start_date'] ?? date('Y-m-d'), 'start_date', $this->dayStart());
@@ -615,12 +626,7 @@ class CApi
 		$task->task_duration_type = $unit == 'days' ? 24 : 1;
 		$task->task_parent = 0;
 		if (isset($body['parent_id']) && $body['parent_id'] !== null && $body['parent_id'] !== '') {
-			$parent_id = $this->intValue($body['parent_id'], 1, PHP_INT_MAX, 'parent_id');
-			$parent = $this->taskRow($parent_id);
-			if (!$parent || !$this->canAccessTask($parent) || (int)$parent['task_project'] != (int)$project_id) {
-				$this->fail(400, 'invalid_parameter', 'parent_id must be a task of this project.');
-			}
-			$task->task_parent = $parent_id;
+			$task->task_parent = $this->parentValue($body['parent_id'], $project_id);
 		}
 		$assignees = isset($body['assignees']) ? $this->assigneesValue($body['assignees']) : array($this->user_id);
 		$dependsOn = isset($body['depends_on']) ? $this->dependsOnValue($body['depends_on'], (int)$project_id, 0) : array();
@@ -1170,10 +1176,84 @@ class CApi
 		return array_values($ids);
 	}
 
+	/** The id of a task of the project that the user can see, to put another task under (400 otherwise). */
+	function parentValue($value, $project_id)
+	{
+		$parent_id = $this->intValue($value, 1, PHP_INT_MAX, 'parent_id');
+		$parent = $this->taskRow($parent_id);
+		if (!$parent || !$this->canAccessTask($parent) || (int)$parent['task_project'] != (int)$project_id) {
+			$this->fail(400, 'invalid_parameter', 'parent_id must be a task of this project.');
+		}
+		return $parent_id;
+	}
+
+	/**
+	 * The task_parent that moves an existing task under $value, or to the top level for
+	 * null (stored as the task's own id). The new parent cannot be the task or one of its
+	 * subtasks, nor (at any level) a task that this one depends on.
+	 */
+	function newParentValue($value, $task, $dependsOn)
+	{
+		$id = (int)$task->task_id;
+		$parent_id = $value === null ? $id : $this->parentValue($value, (int)$task->task_project);
+		if ($value !== null && $parent_id == $id) {
+			$this->fail(400, 'invalid_parameter', 'A task cannot be its own parent.');
+		}
+		$old_id = (int)$task->task_parent;
+		if ($parent_id == $old_id) {
+			return $parent_id;
+		}
+		if ($parent_id != $id) {
+			$dependsOn = array_merge($dependsOn, array_map('intval', explode(',', (string)$task->getDependencies())));
+			$seen = array();
+			for ($up = $parent_id; $up && !isset($seen[$up]); $up = (int)$q->loadResult()) {
+				if ($up == $id) {
+					$this->fail(400, 'invalid_parameter', 'A task cannot be moved under one of its own subtasks.');
+				}
+				if (in_array($up, $dependsOn)) {
+					$this->fail(400, 'invalid_parameter', 'A task cannot be under a task it depends on (task ' . $up
+						. '): remove that dependency first.');
+				}
+				$seen[$up] = true;
+				$q = new DBQuery;
+				$q->addTable('tasks');
+				$q->addQuery('task_parent');
+				$q->addWhere('task_id = ' . $up);
+			}
+		}
+		// As when deleting: a parent whose dates and progress come from its subtasks keeps one.
+		if ($old_id != $id && dPgetConfig('check_task_empty_dynamic')) {
+			$old = new CTask;
+			$old->peek($old_id);
+			if ((int)$old->task_dynamic == 1 && count($old->getChildren()) <= 1) {
+				$this->fail(422, 'dynamic_task', 'This is the only subtask of task ' . $old_id
+					. ', whose dates and progress come from its subtasks.');
+			}
+		}
+		return $parent_id;
+	}
+
 	/** Replaces the task's dependencies (CTask::store() keeps no delays either). */
 	function setDependencies($task, $ids)
 	{
 		$task->updateDependencies(implode(',', array_map('intval', $ids)));
+	}
+
+	/**
+	 * Whether a task starting at $start clashes with a prerequisite ending at $end. A
+	 * milestone has no duration: one dated without a time (stored with the working day's
+	 * start and end) is reached at some point of its day, so nothing clashes on that day.
+	 */
+	function datesClash($start, $startMilestone, $end, $endMilestone)
+	{
+		if (!$start || !$end || $start >= $end) {
+			return false;
+		}
+		if (substr($start, 0, 10) != substr($end, 0, 10)) {
+			return true;
+		}
+		return !($startMilestone && substr($start, 11) == sprintf('%02d:00:00', $this->dayStart()))
+			&& !($endMilestone && substr($end, 11) == sprintf('%02d:00:00', $this->dayEnd()));
 	}
 
 	/**
@@ -1188,24 +1268,24 @@ class CApi
 		$q = new DBQuery;
 		$q->addTable('task_dependencies', 'td');
 		$q->innerJoin('tasks', 't', 't.task_id = td.dependencies_req_task_id');
-		$q->addQuery('t.task_id, t.task_name, t.task_end_date');
+		$q->addQuery('t.task_id, t.task_name, t.task_end_date, t.task_milestone');
 		$q->addWhere('td.dependencies_task_id = ' . (int)$t['id']);
 		$q->addOrder('t.task_id');
 		foreach ($q->loadList() as $r) {
 			$end = $this->date($r['task_end_date']);
-			if ($t['start_date'] && $end && $end > $t['start_date']) {
+			if ($this->datesClash($t['start_date'], $t['milestone'], $end, (int)$r['task_milestone'])) {
 				$warnings[] = 'It starts before task ' . $r['task_id'] . ' ("' . $r['task_name'] . '"), which it depends on, ends at ' . $end . '.';
 			}
 		}
 		$q = new DBQuery;
 		$q->addTable('task_dependencies', 'td');
 		$q->innerJoin('tasks', 't', 't.task_id = td.dependencies_task_id');
-		$q->addQuery('t.task_id, t.task_name, t.task_start_date');
+		$q->addQuery('t.task_id, t.task_name, t.task_start_date, t.task_milestone');
 		$q->addWhere('td.dependencies_req_task_id = ' . (int)$t['id']);
 		$q->addOrder('t.task_id');
 		foreach ($q->loadList() as $r) {
 			$start = $this->date($r['task_start_date']);
-			if ($t['end_date'] && $start && $start < $t['end_date']) {
+			if ($this->datesClash($start, (int)$r['task_milestone'], $t['end_date'], $t['milestone'])) {
 				$warnings[] = 'Task ' . $r['task_id'] . ' ("' . $r['task_name'] . '") depends on it but starts at ' . $start . ', before it ends.';
 			}
 		}

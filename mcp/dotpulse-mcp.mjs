@@ -12,7 +12,7 @@
  * or DOTPULSE_READ_ONLY=1, leaves out the tools that change data.
  */
 
-const SERVER_VERSION = '1.1.0';
+const SERVER_VERSION = '1.2.0';
 const PROTOCOL_VERSIONS = ['2025-11-25', '2025-06-18', '2025-03-26', '2024-11-05'];
 const TIMEOUT_MS = 30000;
 
@@ -396,7 +396,7 @@ export const TOOLS = [
 	{
 		name: 'update_task',
 		title: 'Update task',
-		description: 'Changes a task: progress, priority, name, description, dates, assignees or dependencies. '
+		description: 'Changes a task: progress, priority, name, description, dates, assignees, dependencies or parent. '
 			+ 'Only the fields given change. Warns when its dates clash with its dependencies.',
 		write: true,
 		inputSchema: {
@@ -411,13 +411,20 @@ export const TOOLS = [
 				end_date: date('New end.'),
 				assignees,
 				depends_on: dependsOn,
+				parent_id: {
+					type: ['integer', 'null'], minimum: 1,
+					description: 'Moves the task, with its subtasks, under this task of the same project; null moves it to the top level.',
+				},
 			},
 			required: ['task_id'],
 		},
 		annotations: EDIT,
 		run: async (api, a) => {
 			const body = pick(a, ['percent_complete', 'priority', 'name', 'description', 'start_date', 'end_date', 'assignees',
-				'depends_on']);
+				'depends_on', 'parent_id']);
+			if (a.parent_id === null) {
+				body.parent_id = null; // pick() leaves nulls out; here it means the top level
+			}
 			if (!Object.keys(body).length) {
 				throw new ApiError(400, 'invalid_parameter', 'Give at least one field to change.');
 			}
@@ -442,6 +449,7 @@ export const TOOLS = [
 				duration_unit: { type: 'string', enum: ['hours', 'days'] },
 				priority,
 				milestone: { type: 'boolean' },
+				percent_complete: { type: 'integer', minimum: 0, maximum: 100, description: 'Progress, for work already started or done (default 0).' },
 				parent_id: id('A task of the same project to put it under.'),
 				assignees: { ...assignees, description: 'User ids (from list_users). Default: the current user.' },
 				depends_on: { ...dependsOn, description: 'Ids of tasks of the same project this task depends on.' },
@@ -451,7 +459,7 @@ export const TOOLS = [
 		annotations: WRITE,
 		run: async (api, a) => savedTask(await api.request('POST', `/v1/projects/${a.project_id}/tasks`, {
 			body: pick(a, ['name', 'description', 'start_date', 'end_date', 'duration', 'duration_unit',
-				'priority', 'milestone', 'parent_id', 'assignees', 'depends_on']),
+				'priority', 'milestone', 'percent_complete', 'parent_id', 'assignees', 'depends_on']),
 		})),
 	},
 	{
@@ -513,6 +521,7 @@ export const TOOLS = [
 							duration_unit: { type: 'string', enum: ['hours', 'days'] },
 							priority,
 							milestone: { type: 'boolean' },
+							percent_complete: { type: 'integer', minimum: 0, maximum: 100, description: 'Progress, for work already started or done (default 0).' },
 							assignees: { ...assignees, description: 'User ids (from list_users). Default: the current user.' },
 							parent: { type: ['string', 'integer'], description: 'Key of a task of the plan, or id of an existing task.' },
 							depends_on: {
@@ -574,7 +583,7 @@ export const TOOLS = [
 ];
 
 const PLAN_FIELDS = ['name', 'description', 'start_date', 'end_date', 'duration', 'duration_unit', 'priority',
-	'milestone', 'assignees'];
+	'milestone', 'percent_complete', 'assignees'];
 
 /**
  * create_plan: checks the whole plan (fields, keys, references, cycles) before creating
@@ -780,7 +789,7 @@ export function checkArgs(schema, args) {
 			return `Unknown argument: ${key}.`;
 		}
 		const prop = schema.properties[key];
-		if (value === null || !matches(prop, value)) {
+		if (!matches(prop, value)) {
 			return `${key} is not valid: ${prop.description || JSON.stringify(prop)}`;
 		}
 	}
@@ -805,6 +814,8 @@ function matches(prop, v) {
 			return typeof v === 'string' && (prop.minLength === undefined || v.length >= prop.minLength)
 				&& (prop.maxLength === undefined || v.length <= prop.maxLength)
 				&& (!prop.pattern || new RegExp(prop.pattern).test(v));
+		case 'null':
+			return v === null;
 		case 'boolean':
 			return typeof v === 'boolean';
 		case 'array':

@@ -198,6 +198,57 @@ check "dependency without clash: no warning" 200 "j['data']['depends_on'] == [$D
 call "$ADMIN_W" PATCH "v1/tasks/$DA" '{"end_date": "2030-02-11"}'
 check "a prerequisite ending late warns about its dependents" 200 "len(j['warnings']) == 1 and 'task $DB_' in j['warnings'][0].lower()"
 
+# A milestone dated without a time does not clash with work on its own day, either way round.
+new_id() { python3 -c "import json,sys; print(json.loads(sys.argv[1])['data']['id'])" "$BODY" 2>/dev/null || echo 0; }
+call "$ADMIN_W" POST "v1/projects/$P/tasks" '{"name": "API ms work", "start_date": "2030-04-01", "end_date": "2030-04-05", "percent_complete": 100}'
+check "create with progress" 201 "j['data']['percent_complete'] == 100"
+MA=$(new_id)
+call "$ADMIN_W" POST "v1/projects/$P/tasks" '{"name": "x", "percent_complete": 101}'
+check "create: progress above 100: 400" 400
+call "$ADMIN_W" POST "v1/projects/$P/tasks" '{"name": "API ms", "milestone": true, "start_date": "2030-04-05", "depends_on": ['"$MA"']}'
+check "milestone on the day its last task ends: no warning" 201 "'warnings' not in j"
+MS=$(new_id)
+call "$ADMIN_W" POST "v1/projects/$P/tasks" '{"name": "API ms next", "start_date": "2030-04-05", "end_date": "2030-04-08", "depends_on": ['"$MS"']}'
+check "task starting on its milestone's day: no warning" 201 "'warnings' not in j"
+MN=$(new_id)
+call "$ADMIN_W" PATCH "v1/tasks/$MA" '{"priority": 1}'
+check "the last task does not warn about the milestone" 200 "'warnings' not in j"
+call "$ADMIN_W" PATCH "v1/tasks/$MS" '{"start_date": "2030-04-05T12:00"}'
+check "milestone with a time before the task ends: warned" 200 "len(j['warnings']) == 1"
+call "$ADMIN_W" PATCH "v1/tasks/$MS" '{"start_date": "2030-04-04"}'
+check "milestone the day before: warned" 200 "len(j['warnings']) == 1"
+call "$ADMIN_W" PATCH "v1/tasks/$MN" '{"depends_on": ['"$MA"']}'
+check "a task (not a milestone) starting that day: warned" 200 "len(j['warnings']) == 1"
+
+# Moving tasks: under another task, back to the top level, never in a circle.
+call "$ADMIN_W" POST "v1/projects/$P/tasks" '{"name": "API phase"}'
+PH=$(new_id)
+call "$ADMIN_W" PATCH "v1/tasks/$MA" '{"parent_id": '"$PH"'}'
+check "move a task under another" 200 "j['data']['parent_id'] == $PH and j['data']['percent_complete'] == 100"
+call "$ADMIN_W" PATCH "v1/tasks/$PH" '{"parent_id": '"$MA"'}'
+check "move under its own subtask: 400" 400 "'subtasks' in j['error']['message']"
+call "$ADMIN_W" PATCH "v1/tasks/$PH" '{"parent_id": '"$PH"'}'
+check "move under itself: 400" 400
+call "$ADMIN_W" PATCH "v1/tasks/$MN" '{"parent_id": '"$MA"'}'
+check "move under a task it depends on: 400" 400 "'depends on' in j['error']['message']"
+call "$ADMIN_W" PATCH "v1/tasks/$MA" '{"parent_id": 999999}'
+check "move under an unknown task: 400" 400
+call "$ADMIN_W" PATCH "v1/tasks/$MA" '{"priority": 0}'
+check "other edits keep the parent" 200 "j['data']['parent_id'] == $PH"
+db -e "UPDATE dotp_tasks SET task_dynamic = 1 WHERE task_id = $PH"
+call "$ADMIN_W" GET "v1/tasks/$PH"
+call "$ADMIN_W" PATCH "v1/tasks/$MN" '{"depends_on": [], "percent_complete": 0}'
+call "$ADMIN_W" PATCH "v1/tasks/$MN" '{"parent_id": '"$PH"'}'
+check "move under a dynamic task" 200 "j['data']['parent_id'] == $PH"
+n=$(db -e "SELECT DATE(task_end_date) FROM dotp_tasks WHERE task_id = $PH")
+[ "$n" = 2030-04-08 ] && echo "PASS  the new parent's dates follow the moved task" || { echo "FAIL  new parent's end date: $n"; fail=1; }
+call "$ADMIN_W" PATCH "v1/tasks/$MN" '{"parent_id": null}'
+check "move to the top level" 200 "j['data']['parent_id'] is None"
+n=$(db -e "SELECT DATE(task_end_date) FROM dotp_tasks WHERE task_id = $PH")
+[ "$n" = 2030-04-05 ] && echo "PASS  the old parent's dates are updated" || { echo "FAIL  old parent's end date: $n"; fail=1; }
+db -e "UPDATE dotp_tasks SET task_dynamic = 0 WHERE task_id = $PH"
+for id in $MN $MS $MA $PH; do call "$ADMIN_W" DELETE "v1/tasks/$id"; check "delete task $id again" 200; done
+
 # Claims: one agent per task; the same agent renews; release by the agent or with force.
 call "$ADMIN_W" POST "v1/tasks/$DB_/claim" '{"agent": "wt-1"}'
 check "claim a task" 201 "j['data']['claimed_by']['agent'] == 'wt-1' and j['data']['claimed_by']['user_id'] == 1"
