@@ -212,6 +212,7 @@ Cambia los campos enviados, al menos uno de:
 | `start_date`, `end_date` | Fechas como en los registros, más abajo; una fecha sin hora, como al crear una tarea. Se rechazan (422 `dynamic_task`) en una tarea cuyas fechas vienen de sus subtareas; cuando *Restringir edición de tiempo de tareas* está activo, solo el propietario de la tarea, el propietario del proyecto o un administrador pueden cambiar las fechas (403 en caso contrario). Las tareas que dependen de esta se mueven como en el formulario web. |
 | `assignees` | Una lista de ids de usuario (consulte `GET /v1/users`); sustituye a los asignados, cada uno al 100 % |
 | `depends_on` | Una lista de ids de tareas del mismo proyecto; sustituye a las dependencias de la tarea (`[]` las quita). Una tarea no puede depender de sí misma ni de una tarea que ya depende de ella (400). |
+| `parent_id` | Una tarea del mismo proyecto bajo la que mover esta, con sus subtareas; `null` la mueve al primer nivel. Se rechaza (400) bajo sí misma, una de sus subtareas o una tarea de la que depende. |
 
 Necesita un token de escritura y permiso de edición sobre la tarea. Devuelve la
 tarea.
@@ -219,7 +220,8 @@ tarea.
 Cuando las fechas de la tarea chocan con sus dependencias (empieza antes de que
 termine una tarea de la que depende, o una tarea que depende de ella empieza antes de
 que termine), la respuesta lleva una lista `warnings` junto a `data`. Las fechas no se
-mueven solas: cámbielas, o cambie las dependencias, si el choque es un error.
+mueven solas: cámbielas, o cambie las dependencias, si el choque es un error. Un hito
+con fecha sin hora no choca con tareas que terminen o empiecen en su mismo día.
 
 ```sh
 curl -X PATCH -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
@@ -239,6 +241,7 @@ Campos:
 | `duration`, `duration_unit` | no | Un número, en `hours` (predeterminado) o `days` |
 | `priority` | no | -1, 0 o 1 |
 | `milestone` | no | `true` para un hito |
+| `percent_complete` | no | Un entero, 0-100 (predeterminado 0), para trabajo ya empezado o terminado |
 | `parent_id` | no | Una tarea del mismo proyecto que el usuario puede ver |
 | `assignees` | no | Ids de usuario (consulte `GET /v1/users`), cada uno al 100 %. De forma predeterminada, el usuario del token, como en el formulario web. |
 | `depends_on` | no | Ids de tareas del mismo proyecto de las que depende esta |

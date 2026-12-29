@@ -231,6 +231,12 @@ call "$ADMIN_W" PATCH "v1/tasks/$PH" '{"parent_id": '"$PH"'}'
 check "move under itself: 400" 400
 call "$ADMIN_W" PATCH "v1/tasks/$MN" '{"parent_id": '"$MA"'}'
 check "move under a task it depends on: 400" 400 "'depends on' in j['error']['message']"
+call "$ADMIN_W" POST "v1/projects/$P/tasks" '{"name": "API bad child", "parent_id": '"$PH"', "depends_on": ['"$PH"']}'
+check "create under a task it also depends on: 400" 400 "'depends on' in j['error']['message']"
+call "$ADMIN_W" PATCH "v1/tasks/$MA" '{"depends_on": ['"$PH"']}'
+check "depend on its own parent: 400" 400 "'depends on' in j['error']['message']"
+call "$ADMIN_W" PATCH "v1/tasks/$MN" '{"depends_on": [], "parent_id": '"$MA"'}'
+check "clear dependency and move under that task in one PATCH" 200 "j['data']['parent_id'] == $MA and j['data']['depends_on'] == []"
 call "$ADMIN_W" PATCH "v1/tasks/$MA" '{"parent_id": 999999}'
 check "move under an unknown task: 400" 400
 call "$ADMIN_W" PATCH "v1/tasks/$MA" '{"priority": 0}'
@@ -246,6 +252,11 @@ call "$ADMIN_W" PATCH "v1/tasks/$MN" '{"parent_id": null}'
 check "move to the top level" 200 "j['data']['parent_id'] is None"
 n=$(db -e "SELECT DATE(task_end_date) FROM dotp_tasks WHERE task_id = $PH")
 [ "$n" = 2030-04-05 ] && echo "PASS  the old parent's dates are updated" || { echo "FAIL  old parent's end date: $n"; fail=1; }
+EDYN_WAS=$(db -e "SELECT config_value FROM dotp_config WHERE config_name = 'check_task_empty_dynamic'")
+db -e "UPDATE dotp_config SET config_value = 'true' WHERE config_name = 'check_task_empty_dynamic'"
+call "$ADMIN_W" PATCH "v1/tasks/$MA" '{"parent_id": null}'
+check "moving the only subtask of a dynamic task: 422" 422 "j['error']['code'] == 'dynamic_task'"
+db -e "UPDATE dotp_config SET config_value = '$EDYN_WAS' WHERE config_name = 'check_task_empty_dynamic'"
 db -e "UPDATE dotp_tasks SET task_dynamic = 0 WHERE task_id = $PH"
 for id in $MN $MS $MA $PH; do call "$ADMIN_W" DELETE "v1/tasks/$id"; check "delete task $id again" 200; done
 

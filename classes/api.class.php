@@ -369,7 +369,9 @@ class CApi
 			? $this->dependsOnValue($body['depends_on'], (int)$task->task_project, (int)$id) : null;
 		$oldParent = (int)$task->task_parent;
 		if (array_key_exists('parent_id', $body)) {
-			$task->task_parent = $this->newParentValue($body['parent_id'], $task, (array)$dependsOn);
+			$task->task_parent = $this->newParentValue($body['parent_id'], $task, $dependsOn);
+		} elseif ($dependsOn && $oldParent > 0 && $oldParent != (int)$id) {
+			$this->checkParentChain($oldParent, (int)$id, $dependsOn);
 		}
 		if (isset($body['name'])) {
 			$task->task_name = $this->nameValue($body['name']);
@@ -406,20 +408,29 @@ class CApi
 		if (isset($body['priority'])) {
 			$task->task_priority = $this->intValue($body['priority'], -1, 1, 'priority');
 		}
+		$prevDeps = null;
+		if ($dependsOn !== null) {
+			// Apply before store() so CTask::check() validates the new dependencies (e.g. removing a
+			// dependency while moving under that task), and roll back if store() refuses the change.
+			$prevDeps = (string)$task->getDependencies();
+			$this->setDependencies($task, $dependsOn);
+		}
 		if (($msg = $task->store())) {
+			if ($prevDeps !== null) {
+				$task->updateDependencies($prevDeps);
+			}
 			$this->fail(422, 'not_saved', is_array($msg) ? implode(' ', $msg) : (string)$msg);
 		}
-		if ($oldParent != (int)$task->task_parent && $oldParent != (int)$id) {
+		if ($oldParent > 0 && $oldParent != (int)$task->task_parent && $oldParent != (int)$id) {
 			// store() leaves the old parent alone when the task moves to the top level.
 			$old = new CTask;
 			$old->load($oldParent); // recalculates a dynamic task from its subtasks
-			$old->updateDynamics();
+			if ((int)$old->task_parent > 0 && (int)$old->task_parent != $oldParent) {
+				$old->updateDynamics();
+			}
 		}
 		if ($assignees !== null) {
 			$this->assign($task, $assignees);
-		}
-		if ($dependsOn !== null) {
-			$this->setDependencies($task, $dependsOn);
 		}
 		if (isset($body['end_date']) || isset($body['percent_complete'])) {
 			$task->addReminder();
@@ -630,6 +641,9 @@ class CApi
 		}
 		$assignees = isset($body['assignees']) ? $this->assigneesValue($body['assignees']) : array($this->user_id);
 		$dependsOn = isset($body['depends_on']) ? $this->dependsOnValue($body['depends_on'], (int)$project_id, 0) : array();
+		if ($task->task_parent && $dependsOn) {
+			$this->checkParentChain($task->task_parent, 0, $dependsOn);
+		}
 		if (($msg = $task->store())) {
 			$this->fail(422, 'not_saved', is_array($msg) ? implode(' ', $msg) : (string)$msg);
 		}
@@ -1187,6 +1201,28 @@ class CApi
 		return $parent_id;
 	}
 
+	/** Walks $parent_id's parent chain and refuses cycles or ancestors that are dependencies (400). */
+	function checkParentChain($parent_id, $task_id, $dependsOn)
+	{
+		$seen = array();
+		$up = (int)$parent_id;
+		while ($up && !isset($seen[$up])) {
+			if ($task_id && $up == $task_id) {
+				$this->fail(400, 'invalid_parameter', 'A task cannot be moved under one of its own subtasks.');
+			}
+			if ($dependsOn && in_array($up, $dependsOn)) {
+				$this->fail(400, 'invalid_parameter', 'A task cannot be under a task it depends on (task ' . $up
+					. '): remove that dependency first.');
+			}
+			$seen[$up] = true;
+			$q = new DBQuery;
+			$q->addTable('tasks');
+			$q->addQuery('task_parent');
+			$q->addWhere('task_id = ' . $up);
+			$up = (int)$q->loadResult();
+		}
+	}
+
 	/**
 	 * The task_parent that moves an existing task under $value, or to the top level for
 	 * null (stored as the task's own id). The new parent cannot be the task or one of its
@@ -1199,30 +1235,18 @@ class CApi
 		if ($value !== null && $parent_id == $id) {
 			$this->fail(400, 'invalid_parameter', 'A task cannot be its own parent.');
 		}
+		if ($parent_id != $id) {
+			$deps = $dependsOn !== null
+				? $dependsOn
+				: array_values(array_filter(array_map('intval', explode(',', (string)$task->getDependencies()))));
+			$this->checkParentChain($parent_id, $id, $deps);
+		}
 		$old_id = (int)$task->task_parent;
 		if ($parent_id == $old_id) {
 			return $parent_id;
 		}
-		if ($parent_id != $id) {
-			$dependsOn = array_merge($dependsOn, array_map('intval', explode(',', (string)$task->getDependencies())));
-			$seen = array();
-			for ($up = $parent_id; $up && !isset($seen[$up]); $up = (int)$q->loadResult()) {
-				if ($up == $id) {
-					$this->fail(400, 'invalid_parameter', 'A task cannot be moved under one of its own subtasks.');
-				}
-				if (in_array($up, $dependsOn)) {
-					$this->fail(400, 'invalid_parameter', 'A task cannot be under a task it depends on (task ' . $up
-						. '): remove that dependency first.');
-				}
-				$seen[$up] = true;
-				$q = new DBQuery;
-				$q->addTable('tasks');
-				$q->addQuery('task_parent');
-				$q->addWhere('task_id = ' . $up);
-			}
-		}
 		// As when deleting: a parent whose dates and progress come from its subtasks keeps one.
-		if ($old_id != $id && dPgetConfig('check_task_empty_dynamic')) {
+		if ($old_id > 0 && $old_id != $id && dPgetConfig('check_task_empty_dynamic')) {
 			$old = new CTask;
 			$old->peek($old_id);
 			if ((int)$old->task_dynamic == 1 && count($old->getChildren()) <= 1) {
