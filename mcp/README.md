@@ -29,7 +29,8 @@ nothing else: copy `dotpulse-mcp.mjs` anywhere.
    ```
 
    For Claude Code:
-   `claude mcp add dotpulse -e DOTPULSE_URL=https://pm.example.com -e DOTPULSE_TOKEN=dpp_... -- node /path/to/dotpulse-mcp.mjs`
+   `claude mcp add --scope user dotpulse -e DOTPULSE_URL=https://pm.example.com -e DOTPULSE_TOKEN=dpp_... -- node /path/to/dotpulse-mcp.mjs`
+   (`--scope user` registers it for every directory, not only the current one)
 
 Settings: `DOTPULSE_URL` (https is required, except for localhost; `DOTPULSE_ALLOW_HTTP=1`
 allows http), `DOTPULSE_TOKEN`, and `DOTPULSE_READ_ONLY=1` to hide the tools that change data

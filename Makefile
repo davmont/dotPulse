@@ -70,8 +70,8 @@ vendor-check:
 
 # Known vulnerabilities: any in the Composer packages (vendor/, deployed with the code); moderate
 # or worse in the Node.js packages of the development tools (never deployed; Jest's deepmerge
-# has a low advisory with no fixed release, and tools/jest/package.json overrides glob and
-# minimatch to fixed versions). tools/checks/npm-audit.js lists the advisories with no fixed
+# has a low advisory with no fixed release, and tools/jest/package.json overrides glob,
+# minimatch and parse5 to fixed versions). tools/checks/npm-audit.js lists the advisories with no fixed
 # release yet, which do not fail the check.
 # Libraries copied into lib/ and modules/ are not covered: see docs/third-party.md.
 deps-audit:

@@ -203,13 +203,15 @@ Changes the fields sent, at least one of:
 | `start_date`, `end_date` | Dates as in logs below; a date without a time as when creating a task. Refused (422 `dynamic_task`) for a task whose dates come from its subtasks; when *Restrict Task Time Editing* is enabled, only the task owner, project owner or an administrator may change dates (403 otherwise). Tasks that depend on this one move as in the web form. |
 | `assignees` | A list of user ids (see `GET /v1/users`); replaces the assignees, each at 100 % |
 | `depends_on` | A list of ids of tasks of the same project; replaces the task's dependencies (`[]` removes them). A task cannot depend on itself, or on a task that already depends on it (400). |
+| `parent_id` | A task of the same project to move this one under, with its subtasks; `null` moves it to the top level. Refused (400) under itself, one of its subtasks or a task it depends on. |
 
 Needs a write token and edit permission on the task. Returns the task.
 
 When the task's dates clash with its dependencies (it starts before a task it depends
 on ends, or a task that depends on it starts before it ends), the answer has a
 `warnings` list next to `data`. Dates are not moved for you: change them, or the
-dependencies, if the clash is a mistake.
+dependencies, if the clash is a mistake. A milestone dated without a time does not
+clash with tasks that end or start on its own day.
 
 ```sh
 curl -X PATCH -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
@@ -228,6 +230,7 @@ Adds a task to the project, owned and created by the token's user. Fields:
 | `duration`, `duration_unit` | no | A number, in `hours` (default) or `days` |
 | `priority` | no | -1, 0 or 1 |
 | `milestone` | no | `true` for a milestone |
+| `percent_complete` | no | An integer, 0-100 (default 0), for work already started or done |
 | `parent_id` | no | A task of the same project the user may view |
 | `assignees` | no | User ids (see `GET /v1/users`), each at 100 %. Default: the token's user, as in the web form. |
 | `depends_on` | no | Ids of tasks of the same project this one depends on |

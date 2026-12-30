@@ -60,10 +60,15 @@ de su token.
     === "Claude Code"
 
         ```sh
-        claude mcp add dotpulse \
+        claude mcp add --scope user dotpulse \
           -e DOTPULSE_URL=https://pm.example.com -e DOTPULSE_TOKEN=dpp_... \
           -- node /ruta/a/dotpulse-mcp.mjs
         ```
+
+        `--scope user` hace que dotPulse esté disponible en cualquier carpeta. Sin esa
+        opción, Claude Code registra el servidor solo para la carpeta desde la que
+        ejecuta el comando, y las sesiones en otras carpetas no pueden usarlo. Las
+        sesiones ya abiertas necesitan reiniciarse.
 
     === "Otros asistentes"
 
@@ -88,16 +93,17 @@ aunque el token lo permita.
 | `search` | Proyectos y tareas por nombre |
 | `list_users` | Las personas a las que puede asignar tareas |
 | `log_time` | Registra horas en una tarea y, opcionalmente, su nuevo avance (lectura y escritura) |
-| `update_task` | Cambia el avance, la prioridad, el nombre, la descripción, las fechas o los asignados de una tarea (lectura y escritura) |
+| `update_task` | Cambia el avance, la prioridad, el nombre, la descripción, las fechas, los asignados, las dependencias o la tarea padre (lectura y escritura) |
 | `create_task` | Añade una tarea a un proyecto, opcionalmente con las tareas de las que depende (lectura y escritura) |
 | `create_project` | Crea un proyecto (lectura y escritura) |
 | `create_plan` | Añade muchas tareas de una vez: hitos, tareas, subtareas y sus dependencias (lectura y escritura) |
 | `delete_task` | Borra una tarea creada por error; no una con subtareas o con trabajo registrado (lectura y escritura) |
 | `claim_task`, `release_task` | Marcan una tarea como en manos de una sesión del asistente, y la liberan (lectura y escritura) |
 
-`update_task` cambia también las dependencias de una tarea. Cuando las fechas chocan
-con las dependencias (una tarea empieza antes de que termine otra de la que depende),
-se le avisa al asistente; las fechas nunca se mueven solas.
+Las tareas se pueden crear con avance ya hecho, para planes que incluyen trabajo
+terminado. Cuando las fechas chocan con las dependencias (una tarea empieza antes de
+que termine otra de la que depende), se le avisa al asistente; las fechas nunca se
+mueven solas.
 
 El asistente solo puede borrar tareas sin subtareas ni trabajo registrado, y no puede
 cambiar proyectos existentes, usuarios ni permisos.

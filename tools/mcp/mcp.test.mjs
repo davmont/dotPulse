@@ -273,6 +273,28 @@ test('create_plan through the server: items are checked as objects', async () =>
 	assert.equal(r2.result.isError, true);
 });
 
+test('progress at creation, and moving a task under another or to the top level', async () => {
+	const { s, calls } = server({
+		'GET /v1/me': ME('write'),
+		'PATCH /v1/tasks/12': [200, { data: TASK }],
+		'POST /v1/projects/9/tasks': [201, { data: TASK }],
+	});
+	const call = async (name, args) => (await s.handle(rpc(1, 'tools/call', { name, arguments: args }))).result;
+	await call('create_task', { project_id: 9, name: 'Done', percent_complete: 100 });
+	assert.deepEqual(calls.at(-1).body, { name: 'Done', percent_complete: 100 });
+	await call('create_plan', { project_id: 9, tasks: [{ key: 'a', name: 'A', percent_complete: 40 }] });
+	assert.deepEqual(calls.at(-1).body, { name: 'A', percent_complete: 40 });
+	await call('update_task', { task_id: 12, parent_id: 7 });
+	assert.deepEqual(calls.at(-1).body, { parent_id: 7 });
+	await call('update_task', { task_id: 12, parent_id: null });
+	assert.deepEqual(calls.at(-1).body, { parent_id: null });
+	const before = calls.length;
+	for (const args of [{ parent_id: 0 }, { parent_id: 'x' }, { name: null }, { percent_complete: null }]) {
+		assert.equal((await call('update_task', { task_id: 12, ...args })).isError, true);
+	}
+	assert.equal(calls.length, before);
+});
+
 test('dependencies, claims and deletes reach the API as documented', async () => {
 	const saved = { ...TASK, depends_on: [7], claimed_by: { agent: 'wt-1', user_id: 1, since: '2026-12-21T10:00:00' } };
 	const { s, calls } = server({
